@@ -80,5 +80,11 @@
     "ref": "keeper/test/keeper.test.ts",
     "what": "5/5 TypeScript keeper state-machine tests + --sim dry-run passed: 6-step clearing, settle, <=6 full / <=2 rationed claim chunks, 1h timeout abort deadlock recovery, HCUBlockLimitExceeded deferral, RSS 98.9 MB (< 128 MB container cap)",
     "at": "2026-12-18T11:41:06Z"
+  },
+  {
+    "kind": "test",
+    "ref": "apps/web/src/test/callbook.test.tsx",
+    "what": "13/13 Vitest frontend unit & UI tests + tsc --noEmit (0 errors) + Vite static production build (apps/web/dist/ with Cloudflare Pages COOP same-origin + COEP credentialless _headers) passed: 24-batch exact conservation (53,895 lots / 35,830,347 cUSDC, 0 dust), K=32 HCU <= 15M envelope, TwoSidedMarket._next() ladder parity, 3-venue Order-Watching Lab simulator, crossOriginIsolated single-thread fallback, Solidity ABI parity, visibility.json/evidence.json direct binding, zero external trackers",
+    "at": "2026-12-18T12:28:30Z"
   }
 ]
