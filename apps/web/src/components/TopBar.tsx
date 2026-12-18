@@ -16,6 +16,7 @@ interface TopBarProps {
   onConnectWallet: () => void;
   onSwitchTestnet: () => void;
   githubRepoUrl: string;
+  demoVideoUrl: string;
 }
 
 export function TopBar({
@@ -29,6 +30,7 @@ export function TopBar({
   onConnectWallet,
   onSwitchTestnet,
   githubRepoUrl,
+  demoVideoUrl,
 }: TopBarProps) {
   const sdkBadgeClass =
     mode === "replay"
@@ -122,6 +124,16 @@ export function TopBar({
           title="View source contracts, keeper, red-team report, and verification evidence on GitHub"
         >
           GitHub
+        </a>
+
+        <a
+          href={demoVideoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="topbar-link mono"
+          title="Watch the 1:22 Callbook Exchange demo video on YouTube"
+        >
+          Demo Video ↗
         </a>
 
         {wallet ? (

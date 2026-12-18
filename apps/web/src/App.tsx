@@ -13,6 +13,7 @@ import { detectWasmIsolation } from "./lib/isolation";
 import { connectInjectedWallet, switchToBscTestnet, type WalletSession } from "./lib/wallet";
 
 const GITHUB_REPO_URL = "https://github.com/boowenchen/callbook-exchange";
+const DEMO_VIDEO_URL = "https://youtu.be/FtN7VjKx--c";
 
 type TabId = "desk" | "proof" | "lab" | "visibility";
 
@@ -131,6 +132,7 @@ export function App() {
         onConnectWallet={handleConnectWallet}
         onSwitchTestnet={handleSwitchTestnet}
         githubRepoUrl={GITHUB_REPO_URL}
+        demoVideoUrl={DEMO_VIDEO_URL}
       />
 
       <nav className="tab-rail" aria-label="Terminal views">
@@ -204,6 +206,15 @@ export function App() {
             className="footer-link"
           >
             GitHub Repository
+          </a>{" "}
+          ·{" "}
+          <a
+            href={DEMO_VIDEO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-link"
+          >
+            Demo Video ↗
           </a>
         </span>
         <span>Unaudited testnet software · Admin-free contracts · Zero external analytics · MIT License</span>

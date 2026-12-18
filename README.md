@@ -3,6 +3,7 @@
 **Unaudited testnet software — BNB Chain Privacy Hackathon (Zama Track / Zama Developer Program Season 6).**
 
 - **Live Web Terminal**: [https://callbook.sidecoo.com](https://callbook.sidecoo.com)
+- **Demo Video**: [https://youtu.be/FtN7VjKx--c](https://youtu.be/FtN7VjKx--c) (1:22)
 - **GitHub Repository**: [https://github.com/boowenchen/callbook-exchange](https://github.com/boowenchen/callbook-exchange)
 - **License**: [MIT License](LICENSE)
 
