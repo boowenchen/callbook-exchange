@@ -92,5 +92,40 @@
     "ref": "apps/web/src/test/callbook.test.tsx",
     "what": "18/18 web terminal tests + typecheck + Vite build passed: lazy @zama-fhe/sdk 3.9.2 browser transport & fail-closed chainId=97 guard (RT-04), on-chain ladderId/prices preservation (RT-08), raw cUSDC unit formatting (RT-09), neutral FHE lab & visibility badges (RT-12), and 10x9 THREAT-MODEL.md §1 <-> visibility.json cell-for-cell parity",
     "at": "2026-12-18T14:00:00Z"
+  },
+  {
+    "kind": "deploy",
+    "chain": "bsc-testnet",
+    "ref": "0x8973d4fde5ed975c5cab1ad0678d2f782f87c737f8f1f7616048193ff4f4b8d4",
+    "what": "Deployed Clearing library at 0x4A8535B6B889F232a15049FE550B79c085032494 (block 149224316, gasUsed 1,552,136); Sourcify verified (exact_match)",
+    "at": "2026-12-18T16:19:18Z"
+  },
+  {
+    "kind": "deploy",
+    "chain": "bsc-testnet",
+    "ref": "0x20266d9ec9d3a686ab3a501eaa6cc7c6e53884b3baa1ceb186b80eeabb73c562",
+    "what": "Deployed Orders library at 0x2F5E5eC0241a5269a1DAA32423005858BE58d912 (block 149224316, gasUsed 1,815,552); Sourcify verified (exact_match)",
+    "at": "2026-12-18T16:19:18Z"
+  },
+  {
+    "kind": "deploy",
+    "chain": "bsc-testnet",
+    "ref": "0x5685f8ebe2483cdb3cc6cf829577ace6227e415f8f557f2d29b95f65d77fafa7",
+    "what": "Deployed ConfidentialWBNB at 0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4 (underlying=0xae13...a7cd, decimals=6, rate=1e12, protocolId=10001, block 149224316, gasUsed 2,615,529); Sourcify verified (exact_match)",
+    "at": "2026-12-18T16:19:18Z"
+  },
+  {
+    "kind": "deploy",
+    "chain": "bsc-testnet",
+    "ref": "0x0f3778b17ba0c9d05fb9f6cfaacbc1a4bd656074ea81e4d6081d9eb6f65f3250",
+    "what": "Deployed MarketFactory at 0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c and TwoSidedMarket implementation at 0x220384A170F31625e7f71b04F8514F1bE5386164 (quote=cUSDCMock, K=32, deadline=3600s, minAnchorVolume=10000, block 149224316, gasUsed 3,269,322); both Sourcify verified (match)",
+    "at": "2026-12-18T16:19:18Z"
+  },
+  {
+    "kind": "deploy",
+    "chain": "bsc-testnet",
+    "ref": "0x661d8c79c0408ff795598244272ed2181092a1a78458c99da086536de720b856",
+    "what": "Created live TwoSidedMarket (cWBNB/cUSDCMock) EIP-1167 clone at 0xD0D4DEa970Ff4a908A964d094aCf84D79840301E via MarketFactory.create(cWBNB, 600) (block 149224316, gasUsed 529,435); live cast call verified K=32, protocolId=10001, current=1 (OPEN), prices=[552..645]",
+    "at": "2026-12-18T16:19:18Z"
   }
 ]

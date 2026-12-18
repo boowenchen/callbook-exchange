@@ -231,18 +231,34 @@ export function VisibilityReadiness() {
               </tr>
             </thead>
             <tbody>
-              {NETWORK_ADDRESSES.map((a) => (
-                <tr key={`${a.network}-${a.asset}`}>
-                  <th scope="row" className="mono">
-                    {a.network}
-                  </th>
-                  <td>{a.asset}</td>
-                  <td className="mono" title={a.address}>
-                    {a.address.startsWith("0x") ? shortenHash(a.address, 10, 8) : a.address}
-                  </td>
-                  <td>{a.status}</td>
-                </tr>
-              ))}
+              {NETWORK_ADDRESSES.map((a) => {
+                const explorerBase = a.network.includes("97")
+                  ? "https://testnet.bscscan.com"
+                  : "https://bscscan.com";
+                return (
+                  <tr key={`${a.network}-${a.asset}`}>
+                    <th scope="row" className="mono">
+                      {a.network}
+                    </th>
+                    <td>{a.asset}</td>
+                    <td className="mono" title={a.address}>
+                      {a.address.startsWith("0x") ? (
+                        <a
+                          href={`${explorerBase}/address/${a.address}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="footer-link"
+                        >
+                          {shortenHash(a.address, 10, 8)}
+                        </a>
+                      ) : (
+                        a.address
+                      )}
+                    </td>
+                    <td>{a.status}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

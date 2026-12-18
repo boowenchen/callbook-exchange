@@ -15,12 +15,18 @@ This document separates engineering properties **already verified** on local FHE
 
 | Network | Asset / Contract | Address | Status |
 | --- | --- | --- | --- |
-| BSC Testnet (97) | Official WBNB | `0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd` | Live (verified on chain 97 fork) |
-| BSC Testnet (97) | Zama Official `cUSDCMock` | `0xbD875FBC6048461f703691793049Da082CeF9e78` | Live (verified on chain 97 fork) |
-| BSC Testnet (97) | Zama Official `USDCMock` | `0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC` | Live (verified on chain 97 fork) |
-| BSC Testnet (97) | Zama `BNB_ACL_HOST` | `0x9Adac873Ae2f737AF011f0778305Cff0B220ac36` | Live (verified on chain 97 fork) |
-| BSC Testnet (97) | Zama `BNB_FHEVM_EXECUTOR` | `0x24f6bBCd97E2FE90E43cb9C32B89A9828d8Ece08` | Live (verified on chain 97 fork) |
-| BSC Testnet (97) | Zama `BNB_KMS_VERIFIER` | `0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB` | Live (verified on chain 97 fork) |
+| BSC Testnet (97) | Callbook `TwoSidedMarket` (`cWBNB/cUSDCMock`) | `0xD0D4DEa970Ff4a908A964d094aCf84D79840301E` | Live on Chain 97 (EIP-1167 clone of verified impl) |
+| BSC Testnet (97) | Callbook `ConfidentialWBNB` (`cWBNB`) | `0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4` | Live on Chain 97 (Sourcify `exact_match`) |
+| BSC Testnet (97) | Callbook `MarketFactory` | `0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c` | Live on Chain 97 (Sourcify `match`) |
+| BSC Testnet (97) | Callbook `TwoSidedMarket` (Implementation) | `0x220384A170F31625e7f71b04F8514F1bE5386164` | Live on Chain 97 (Sourcify `match`) |
+| BSC Testnet (97) | Callbook `Clearing` (Library) | `0x4A8535B6B889F232a15049FE550B79c085032494` | Live on Chain 97 (Sourcify `exact_match`) |
+| BSC Testnet (97) | Callbook `Orders` (Library) | `0x2F5E5eC0241a5269a1DAA32423005858BE58d912` | Live on Chain 97 (Sourcify `exact_match`) |
+| BSC Testnet (97) | Official WBNB | `0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd` | Live (`cWBNB.underlying()`) |
+| BSC Testnet (97) | Zama Official `cUSDCMock` | `0xbD875FBC6048461f703691793049Da082CeF9e78` | Live (`market.quote()`) |
+| BSC Testnet (97) | Zama Official `USDCMock` | `0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC` | Live |
+| BSC Testnet (97) | Zama `BNB_ACL_HOST` | `0x9Adac873Ae2f737AF011f0778305Cff0B220ac36` | Live |
+| BSC Testnet (97) | Zama `BNB_FHEVM_EXECUTOR` | `0x24f6bBCd97E2FE90E43cb9C32B89A9828d8Ece08` | Live |
+| BSC Testnet (97) | Zama `BNB_KMS_VERIFIER` | `0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB` | Live |
 | BSC Testnet (97) | Zama `BNB_HCU_LIMIT` | `0x7bDfa66E82659de3e47C6bc69E97B82f7142441E` | Live (20M tx / 5M depth verified) |
 | BSC Mainnet (56) | Official WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` | Live on BSC Mainnet |
 | BSC Mainnet (56) | Official `cUSDT` / `cUSDC` | Pending Zama mainnet launch | Mainnet prerequisite |

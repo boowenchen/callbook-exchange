@@ -49,18 +49,30 @@ Instead of relying on generic MEV slogans, we measured 72 hours of live BSC Main
 
 ## Chains & Contract Addresses
 
-### BSC Testnet (Chain ID: 97 — Live Protocol Dependencies)
+### BSC Testnet (Chain ID: 97 — Live Deployment, Block `149,224,316`)
+
+Deployed via `contracts/script/DeployExchange.s.sol` from `0xDb3908dc34a6922300076C40511F9321aB883D57` on BSC Testnet (Chain ID 97, Zama protocol ID `10001`).
+
+| Contract | Address | Explorer & Tx | Sourcify Status |
+| --- | --- | --- | --- |
+| **`TwoSidedMarket` (`cWBNB/cUSDCMock`)** | `0xD0D4DEa970Ff4a908A964d094aCf84D79840301E` | [Address](https://testnet.bscscan.com/address/0xD0D4DEa970Ff4a908A964d094aCf84D79840301E) · [Tx](https://testnet.bscscan.com/tx/0x661d8c79c0408ff795598244272ed2181092a1a78458c99da086536de720b856) | Live EIP-1167 clone of verified implementation `0x2203...6164` (`K=32`, `initialCenter=600`, `deadline=3600s`, `minAnchorVolume=10000`) |
+| **`ConfidentialWBNB` (`cWBNB`)** | `0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4` | [Address](https://testnet.bscscan.com/address/0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4) · [Tx](https://testnet.bscscan.com/tx/0x5685f8ebe2483cdb3cc6cf829577ace6227e415f8f557f2d29b95f65d77fafa7) | Verified on [Sourcify](https://repo.sourcify.dev/97/0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4) (`exact_match`) |
+| **`MarketFactory`** | `0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c` | [Address](https://testnet.bscscan.com/address/0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c) · [Tx](https://testnet.bscscan.com/tx/0x0f3778b17ba0c9d05fb9f6cfaacbc1a4bd656074ea81e4d6081d9eb6f65f3250) | Verified on [Sourcify](https://repo.sourcify.dev/97/0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c) (`match`) |
+| **`TwoSidedMarket` (Implementation)** | `0x220384A170F31625e7f71b04F8514F1bE5386164` | [Address](https://testnet.bscscan.com/address/0x220384A170F31625e7f71b04F8514F1bE5386164) · [Tx](https://testnet.bscscan.com/tx/0x0f3778b17ba0c9d05fb9f6cfaacbc1a4bd656074ea81e4d6081d9eb6f65f3250) | Verified on [Sourcify](https://repo.sourcify.dev/97/0x220384A170F31625e7f71b04F8514F1bE5386164) (`match`) |
+| **`Clearing` (Library)** | `0x4A8535B6B889F232a15049FE550B79c085032494` | [Address](https://testnet.bscscan.com/address/0x4A8535B6B889F232a15049FE550B79c085032494) · [Tx](https://testnet.bscscan.com/tx/0x8973d4fde5ed975c5cab1ad0678d2f782f87c737f8f1f7616048193ff4f4b8d4) | Verified on [Sourcify](https://repo.sourcify.dev/97/0x4A8535B6B889F232a15049FE550B79c085032494) (`exact_match`) |
+| **`Orders` (Library)** | `0x2F5E5eC0241a5269a1DAA32423005858BE58d912` | [Address](https://testnet.bscscan.com/address/0x2F5E5eC0241a5269a1DAA32423005858BE58d912) · [Tx](https://testnet.bscscan.com/tx/0x20266d9ec9d3a686ab3a501eaa6cc7c6e53884b3baa1ceb186b80eeabb73c562) | Verified on [Sourcify](https://repo.sourcify.dev/97/0x2F5E5eC0241a5269a1DAA32423005858BE58d912) (`exact_match`) |
+
+#### BSC Testnet Protocol Dependencies (Chain ID: 97)
 
 | Contract | Address | Explorer | Status |
 | --- | --- | --- | --- |
-| Official WBNB | `0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd` | [BscScan Testnet](https://testnet.bscscan.com/address/0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd) | Live (verified on chain 97 fork) |
-| Zama Official `cUSDCMock` | `0xbD875FBC6048461f703691793049Da082CeF9e78` | [BscScan Testnet](https://testnet.bscscan.com/address/0xbD875FBC6048461f703691793049Da082CeF9e78) | Live (verified on chain 97 fork) |
-| Zama Official `USDCMock` | `0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC` | [BscScan Testnet](https://testnet.bscscan.com/address/0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC) | Live (verified on chain 97 fork) |
-| Zama `BNB_ACL_HOST` | `0x9Adac873Ae2f737AF011f0778305Cff0B220ac36` | [BscScan Testnet](https://testnet.bscscan.com/address/0x9Adac873Ae2f737AF011f0778305Cff0B220ac36) | Live (verified on chain 97 fork) |
-| Zama `BNB_FHEVM_EXECUTOR` | `0x24f6bBCd97E2FE90E43cb9C32B89A9828d8Ece08` | [BscScan Testnet](https://testnet.bscscan.com/address/0x24f6bBCd97E2FE90E43cb9C32B89A9828d8Ece08) | Live (verified on chain 97 fork) |
-| Zama `BNB_KMS_VERIFIER` | `0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB` | [BscScan Testnet](https://testnet.bscscan.com/address/0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB) | Live (verified on chain 97 fork) |
+| Official WBNB | `0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd` | [BscScan Testnet](https://testnet.bscscan.com/address/0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd) | Live (`cWBNB.underlying()`) |
+| Zama Official `cUSDCMock` | `0xbD875FBC6048461f703691793049Da082CeF9e78` | [BscScan Testnet](https://testnet.bscscan.com/address/0xbD875FBC6048461f703691793049Da082CeF9e78) | Live (`market.quote()`) |
+| Zama Official `USDCMock` | `0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC` | [BscScan Testnet](https://testnet.bscscan.com/address/0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC) | Live |
+| Zama `BNB_ACL_HOST` | `0x9Adac873Ae2f737AF011f0778305Cff0B220ac36` | [BscScan Testnet](https://testnet.bscscan.com/address/0x9Adac873Ae2f737AF011f0778305Cff0B220ac36) | Live |
+| Zama `BNB_FHEVM_EXECUTOR` | `0x24f6bBCd97E2FE90E43cb9C32B89A9828d8Ece08` | [BscScan Testnet](https://testnet.bscscan.com/address/0x24f6bBCd97E2FE90E43cb9C32B89A9828d8Ece08) | Live |
+| Zama `BNB_KMS_VERIFIER` | `0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB` | [BscScan Testnet](https://testnet.bscscan.com/address/0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB) | Live |
 | Zama `BNB_HCU_LIMIT` | `0x7bDfa66E82659de3e47C6bc69E97B82f7142441E` | [BscScan Testnet](https://testnet.bscscan.com/address/0x7bDfa66E82659de3e47C6bc69E97B82f7142441E) | Live (20M HCU / 5M depth verified) |
-| `ConfidentialWBNB`, `MarketFactory`, `TwoSidedMarket` | Verified via `script/DeployExchange.s.sol` chain 97 fork dry-run (live broadcast pending tBNB funding) | — | Fork-verified; no live broadcast yet |
 
 ### BSC Mainnet (Chain ID: 56)
 
@@ -158,8 +170,8 @@ npm run dev       # Local dev server with COOP: same-origin + COEP: credentialle
 
 ### Live BSC Testnet (Chain 97) End-to-End Workflow
 
-1. **Browser path (`https://callbook.sidecoo.com`)**: Switch mode to **BSC Testnet (Chain 97)**, connect an EIP-1193 wallet on chain 97, load a deployed `TwoSidedMarket` + `ConfidentialWBNB` address, wrap `cUSDCMock` / `depositAndWrap()` tBNB, click **Approve Market Operator** (`setOperator()`), click **Initialize `@zama-fhe/sdk` (Chain 97)** to fetch live Zama FHE key material into `/encrypt.worker.js`, then submit encrypted `(euint64 q, euint8 L)` orders and advance via `clearStep()` -> `settle()` -> `claim([id])` -> `disclose(id, viewer)`. Until `@zama-fhe/sdk` finishes live initialization, submission stays strictly fail-closed disabled (zero mock handles or empty `0x` proofs).
-2. **CLI / headless path**: Deploy via `cd contracts && forge script script/DeployExchange.s.sol:DeployExchange --rpc-url https://bsc-testnet-rpc.publicnode.com --broadcast` (with a funded testnet key), encrypt `(euint64, euint8)` inputs with `@zama-fhe/sdk` v3.9.2 (`bscTestnet` preset from `@zama-fhe/sdk/chains`), and run the autonomous keeper (`cd keeper && npm start`) to drive `roll` -> `clearStep` -> `settle` -> `claim` -> `abort`.
+1. **Browser path (`https://callbook.sidecoo.com`)**: Switch mode to **BSC Testnet (Chain 97)** (pre-configured with live Chain 97 `TwoSidedMarket` `0xD0D4...301E` and `ConfidentialWBNB` `0xA4F5...31D4`), connect an EIP-1193 wallet on chain 97, click **Read Chain 97 State**, wrap `cUSDCMock` / `depositAndWrap()` tBNB, click **Approve Market Operator** (`setOperator()`), click **Initialize `@zama-fhe/sdk` (Chain 97)** to fetch live Zama FHE key material into `/encrypt.worker.js`, then submit encrypted `(euint64 q, euint8 L)` orders and advance via `clearStep()` -> `settle()` -> `claim([id])` -> `disclose(id, viewer)`. Until `@zama-fhe/sdk` finishes live initialization, submission stays strictly fail-closed disabled (zero mock handles or empty `0x` proofs).
+2. **CLI / headless path**: Interact directly with the live Chain 97 `TwoSidedMarket` (`0xD0D4DEa970Ff4a908A964d094aCf84D79840301E`) or deploy a fresh instance via `cd contracts && forge script script/DeployExchange.s.sol:DeployExchange --rpc-url https://data-seed-prebsc-1-s1.bnbchain.org:8545 --broadcast --legacy`, encrypt `(euint64, euint8)` inputs with `@zama-fhe/sdk` v3.9.2 (`bscTestnet` preset from `@zama-fhe/sdk/chains`), and run the autonomous keeper (`cd keeper && npm start`) to drive `roll` -> `clearStep` -> `settle` -> `claim` -> `abort`.
 
 ---
 
@@ -200,7 +212,7 @@ Callbook Exchange shares the core encrypted two-sided price-ladder auction mathe
 
 - **Limitations & Trust Assumptions**: Detailed in [`THREAT-MODEL.md`](THREAT-MODEL.md) (§3 and §6).
 - **Next Milestones**:
-  1. Broadcast `DeployExchange.s.sol` on live BSC Testnet (chain 97) and execute 20+ live consecutive batches with public BscScan receipts.
+  1. Execute 20+ live consecutive batches on the deployed BSC Testnet `TwoSidedMarket` (`0xD0D4DEa970Ff4a908A964d094aCf84D79840301E`) with public BscScan receipts and live keeper settlement.
   2. Benchmark live multithreaded browser WASM encryption latency with `@zama-fhe/sdk` v3.9.2 on the deployed Chain 97 market under Cloudflare Pages COOP/COEP headers (`https://callbook.sidecoo.com`).
   3. External FHE + smart-contract security audit prior to BSC Mainnet (chain 56) launch after Zama mainnet activation.
 

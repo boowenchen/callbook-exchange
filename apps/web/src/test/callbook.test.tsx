@@ -5,6 +5,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import {
+  CHAIN_97_ADDRESSES,
   CONFIDENTIAL_WBNB_ABI,
   PROTOCOL_CONSTANTS,
   TWO_SIDED_MARKET_ABI,
@@ -393,8 +394,10 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     fireEvent.click(screen.getByRole("button", { name: /2\. clearStep\(\)/i }));
     expect(screen.getByText(/Manual clearStep\(1\)/i)).toBeInTheDocument();
 
-    // Switch to BSC Testnet mode -> live submit button must be fail-closed disabled until @zama-fhe/sdk initialized
+    // Switch to BSC Testnet mode -> live addresses pre-populated & live submit button fail-closed disabled until @zama-fhe/sdk initialized
     fireEvent.click(screen.getByRole("button", { name: /BSC Testnet \(Chain 97\)/i }));
+    expect(screen.getByDisplayValue(CHAIN_97_ADDRESSES.TwoSidedMarket)).toBeInTheDocument();
+    expect(screen.getByDisplayValue(CHAIN_97_ADDRESSES.ConfidentialWBNB)).toBeInTheDocument();
     expect(screen.getByText("Live FHE SDK: Not Initialized")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Initialize @zama-fhe\/sdk \(Chain 97\)/i })).toBeInTheDocument();
     const submitBtn = screen.getByRole("button", { name: /Live Submit Disabled/i });

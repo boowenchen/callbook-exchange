@@ -90,14 +90,14 @@ export function TradingDesk({
   const [replayClearingStep, setReplayClearingStep] = useState<number>(0);
   const [secondsLeft, setSecondsLeft] = useState<number>(42);
 
-  // Live Testnet custom market address & optional relayer override
-  const [marketAddressInput, setMarketAddressInput] = useState<string>("");
-  const [cwBnbAddressInput, setCwBnbAddressInput] = useState<string>("");
+  // Live Testnet market addresses (pre-populated with live Chain 97 deployment, block 149,224,316)
+  const [marketAddressInput, setMarketAddressInput] = useState<string>(CHAIN_97_ADDRESSES.TwoSidedMarket);
+  const [cwBnbAddressInput, setCwBnbAddressInput] = useState<string>(CHAIN_97_ADDRESSES.ConfidentialWBNB);
   const [relayerUrlInput, setRelayerUrlInput] = useState<string>("https://relayer.testnet.zama.org");
   const [isEncryptingOrder, setIsEncryptingOrder] = useState<boolean>(false);
   const [liveSnapshot, setLiveSnapshot] = useState<LiveMarketSnapshot | null>(null);
   const [liveStatusMsg, setLiveStatusMsg] = useState<string>(
-    "Chain 97 fork verified (block 149,189,711). Paste a deployed TwoSidedMarket address to read live chain 97 state, or inspect the 24 verified batches in Deterministic Replay."
+    `Live on BSC Testnet (Chain 97, block 149,224,316): TwoSidedMarket ${CHAIN_97_ADDRESSES.TwoSidedMarket}, ConfidentialWBNB ${CHAIN_97_ADDRESSES.ConfidentialWBNB}, MarketFactory ${CHAIN_97_ADDRESSES.MarketFactory}. Click "Read Chain 97 State" to query the live book.`
   );
 
   // Order ticket state
@@ -661,7 +661,7 @@ export function TradingDesk({
           </span>
           <p className="banner-copy">
             {mode === "replay"
-              ? "Offline deterministic replay of the 24 consecutive two-sided FHE batches verified in ContinuousBatchesTest (53,895 lots, 35,830,347 raw cUSDC = $35.83, 0 dust). Switch to BSC Testnet (Chain 97) to inspect or interact with live chain 97 contracts."
+              ? `Offline deterministic replay of the 24 consecutive two-sided FHE batches verified in ContinuousBatchesTest (53,895 lots, 35,830,347 raw cUSDC = $35.83, 0 dust). Live BSC Testnet (Chain 97) deployment: TwoSidedMarket ${shortenHash(CHAIN_97_ADDRESSES.TwoSidedMarket, 8, 6)}, cWBNB ${shortenHash(CHAIN_97_ADDRESSES.ConfidentialWBNB, 8, 6)}, MarketFactory ${shortenHash(CHAIN_97_ADDRESSES.MarketFactory, 8, 6)} — switch to BSC Testnet (Chain 97) to query or trade live.`
               : liveStatusMsg}
           </p>
         </div>
@@ -759,8 +759,34 @@ export function TradingDesk({
           </div>
 
           <div className="address-chips mono">
+            <a
+              href={`${CHAIN_97_ADDRESSES.EXPLORER_URL}/address/${CHAIN_97_ADDRESSES.TwoSidedMarket}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-link"
+              title={CHAIN_97_ADDRESSES.TwoSidedMarket}
+            >
+              TwoSidedMarket: {shortenHash(CHAIN_97_ADDRESSES.TwoSidedMarket, 8, 6)}
+            </a>
+            <a
+              href={`${CHAIN_97_ADDRESSES.EXPLORER_URL}/address/${CHAIN_97_ADDRESSES.ConfidentialWBNB}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-link"
+              title={CHAIN_97_ADDRESSES.ConfidentialWBNB}
+            >
+              cWBNB: {shortenHash(CHAIN_97_ADDRESSES.ConfidentialWBNB, 8, 6)}
+            </a>
+            <a
+              href={`${CHAIN_97_ADDRESSES.EXPLORER_URL}/address/${CHAIN_97_ADDRESSES.MarketFactory}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-link"
+              title={CHAIN_97_ADDRESSES.MarketFactory}
+            >
+              MarketFactory: {shortenHash(CHAIN_97_ADDRESSES.MarketFactory, 8, 6)}
+            </a>
             <span>cUSDCMock: {shortenHash(CHAIN_97_ADDRESSES.cUSDCMock, 8, 6)}</span>
-            <span>USDCMock: {shortenHash(CHAIN_97_ADDRESSES.USDCMock, 8, 6)}</span>
             <span>WBNB: {shortenHash(CHAIN_97_ADDRESSES.WBNB, 8, 6)}</span>
             <span>HCULimit: 20M tx / 5M depth</span>
             <span>Chain Guard: Chain 97 Only</span>
