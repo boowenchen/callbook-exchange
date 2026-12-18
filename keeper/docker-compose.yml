@@ -1,0 +1,21 @@
+services:
+  callbook-keeper:
+    build: .
+    container_name: callbook-exchange-keeper
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 128m
+    memswap_limit: 128m
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
+    environment:
+      - CHAIN_ID=${CHAIN_ID:-97}
+      - RPC_URL=${RPC_URL}
+      - MARKET_ADDRESS=${MARKET_ADDRESS}
+      - PRIVATE_KEY=${PRIVATE_KEY}
+      - RELAYER_URL=${RELAYER_URL:-https://relayer.testnet.zama.org}
+      - POLL_INTERVAL_MS=${POLL_INTERVAL_MS:-3000}
+      - WITHDRAW_THRESHOLD_WEI=${WITHDRAW_THRESHOLD_WEI:-1000000000000000}

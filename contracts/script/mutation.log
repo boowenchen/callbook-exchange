@@ -1,0 +1,7 @@
+Baseline | Suite result: ok. 14 passed; 0 failed; 0 skipped; finished in 1.02s (5.14s CPU time) ; Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 1.31s (2.49s CPU time)
+KILLED (1/5) | I1 independent floors (breaks lot conservation) | [FAIL: assertion failed: 0 != 1] test_prefixAndPriority() (gas: 33726051)
+KILLED (2/5) | I5 off-by-one clearing index k (breaks max volume & limit) | [FAIL: next call did not revert as expected] test_feesClaimLimitSixAndReplay() (gas: 40569109) | [FAIL: assertion failed: 5 != 4] test_prefixAndPriority() (gas: 29028159) | [FAIL: assertion failed: 600 != 597] test_signedSettlementPipeline() (gas: 24674993) | [FAIL: assertion failed: 0 != 5] test_viewerAclPositiveNegativeAndShortfall() (gas: 26879772) | [FAIL: ghost orders did not move clearing price: 17 != 16] test_silentZeroTransferPreventsGhostBidsAndAsks() (gas: 64116427)
+KILLED (3/5) | I1/I2 wrong marginal denominator (breaks allocation conservation) | [FAIL: assertion failed: 0 != 1] test_prefixAndPriority() (gas: 33955798)
+KILLED (4/5) | I4/I9 missing q>0 funding guard | [FAIL: assertion failed] test_fundedPredicate() (gas: 127489)
+KILLED (5/5) | I3/I4 refund from nominal need instead of actual escrow | [FAIL: assertion failed: 5454 != 0] test_unfundedRefund() (gas: 30248344) | [FAIL: ghost buyer refund is 0 (from actual escrow): 322500 != 0] test_silentZeroTransferPreventsGhostBidsAndAsks() (gas: 74908119)
+All 5/5 mutants killed and all source files restored byte-for-byte.

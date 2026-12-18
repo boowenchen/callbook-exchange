@@ -1,0 +1,84 @@
+[
+  {
+    "kind": "test",
+    "chain": "local-fhevm",
+    "ref": "contracts/test/ContinuousBatches.t.sol",
+    "what": "24 consecutive two-sided FHE batches (K=32, 19 settled + 5 cancelled): 53,895 lots and 35,830,347 raw cUSDC conserved with 0 dust and 0 market residue; documented in docs/CONTINUOUS-20-BATCHES.md",
+    "at": "2026-12-18T11:42:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "local-fhevm",
+    "ref": "contracts/test/Market.t.sol",
+    "what": "14/14 core market tests passed: K=32 init, ZamaMultiChainConfig (chain 97/56/31337), 6-order full-claim cap, 1-hour timeout abort (OPEN/CLEARING/DECRYPTING), viewer ACL positive/negative, shortfall retry, quorum masking",
+    "at": "2026-12-18T11:42:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "local-fhevm",
+    "ref": "contracts/test/Wrapper.t.sol",
+    "what": "4/4 OZ ERC7984ERC20Wrapper (cWBNB) tests passed: 18->6 decimal scaling (rate=10^12), rounding, native depositAndWrap, unwrap/finalizeUnwrap round-trip, and silent zero-transfer ghost-bid prevention",
+    "at": "2026-12-18T11:42:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "local-fhevm",
+    "ref": "contracts/test/Correct.t.sol",
+    "what": "9/9 differential tests against plaintext brute-force oracle passed: 64 fuzz runs (K=8..32) + 112 deterministic seeds (K=8/16/32), 0 counterexamples",
+    "at": "2026-12-18T11:42:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "local-fhevm",
+    "ref": "contracts/test/Invariant.t.sol",
+    "what": "Stateful invariant suite I1-I13 passed: 24 runs x 14 depth = 336 calls, 0 reverts, 0 violations",
+    "at": "2026-12-18T11:42:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "local-fhevm",
+    "ref": "contracts/test/Boundaries.t.sol",
+    "what": "3/3 boundary tests passed: 1,024-order/side capacity ceiling, cross-batch proof replay rejection & solvency isolation, all-false/no-cross",
+    "at": "2026-12-18T11:42:00Z"
+  },
+  {
+    "kind": "benchmark",
+    "chain": "local-fhevm",
+    "ref": "docs/HCU.md",
+    "what": "6/6 HcuTest suites passed: every production call <= 15,000,000 HCU and <= 4,000,000 depth (buy K=32 12.71M, sell K=32 10.17M, heaviest clear step 14.71M, rationed x2 14.11M, full x6 12.82M)",
+    "at": "2026-12-18T11:42:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "local-fhevm",
+    "ref": "contracts/script/mutation.log",
+    "what": "5/5 substantive mutants killed (independent floors I1, off-by-one k* I5, wrong denominator I1/I2, missing q>0 guard I4/I9, nominal-need refund I3/I4) with byte-for-byte source restoration",
+    "at": "2026-12-18T11:45:43Z"
+  },
+  {
+    "kind": "audit",
+    "ref": "docs/STATIC-ANALYSIS.md",
+    "what": "Slither 0.11.6 static analysis on production contracts/src/: 43 contracts, 102 detectors, 0 Critical, 0 High, 54 Medium + 12 Low + 2 Informational triaged",
+    "at": "2026-12-18T11:46:20Z"
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-testnet",
+    "ref": "contracts/test/Fork.t.sol",
+    "what": "2/2 BSC Testnet (chain 97, block 149189711) fork tests passed against live Zama Core (ACL/Executor/KMS/HCULimit 20M/5M), cUSDCMock (0xbD87...9e78), USDCMock, and WBNB (0xae13...a7cd): K=32 admission + persistent ACL + 1h refund, and full two-sided settlement (700 lots @ p*=606, 424,200 quote, 0 residue)",
+    "at": "2026-12-18T12:05:24Z"
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-testnet",
+    "ref": "contracts/script/DeployExchange.s.sol",
+    "what": "BSC Testnet (chain 97) fork deployment dry-run succeeded (no broadcast): ConfidentialWBNB + MarketFactory(K=32, 3600s) + TwoSidedMarket(cWBNB/cUSDCMock), Protocol ID 10001, estimated gas 12,880,460",
+    "at": "2026-12-18T11:56:26Z"
+  },
+  {
+    "kind": "test",
+    "ref": "keeper/test/keeper.test.ts",
+    "what": "5/5 TypeScript keeper state-machine tests + --sim dry-run passed: 6-step clearing, settle, <=6 full / <=2 rationed claim chunks, 1h timeout abort deadlock recovery, HCUBlockLimitExceeded deferral, RSS 98.9 MB (< 128 MB container cap)",
+    "at": "2026-12-18T11:41:06Z"
+  }
+]

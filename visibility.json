@@ -1,0 +1,108 @@
+{
+  "actors": [
+    "public",
+    "trader",
+    "trader_viewer",
+    "market_contract",
+    "keeper",
+    "rpc_provider",
+    "zama_relayer",
+    "zama_coprocessor",
+    "zama_kms"
+  ],
+  "facts": [
+    {
+      "fact": "Trader address, order submission time, order count per side, buy/sell side, per-order BNB fee (0.0001 BNB), and ladderId",
+      "visible_to": [
+        "public",
+        "trader",
+        "trader_viewer",
+        "market_contract",
+        "keeper",
+        "rpc_provider",
+        "zama_relayer",
+        "zama_coprocessor",
+        "zama_kms"
+      ],
+      "how": "Plain BSC transaction data and public contract events (Submitted, Opened)."
+    },
+    {
+      "fact": "That a trader granted a viewer access via disclose(), and the viewer's address",
+      "visible_to": [
+        "public",
+        "trader",
+        "trader_viewer",
+        "market_contract",
+        "keeper",
+        "rpc_provider",
+        "zama_relayer",
+        "zama_coprocessor",
+        "zama_kms"
+      ],
+      "how": "disclose(orderId, viewer) is a public call emitting Disclosed(id, viewer); up to 3 viewers per order are stored on-chain."
+    },
+    {
+      "fact": "Amount wrapped (shielded) into or unwrapped (unshielded) from cWBNB or cUSDCMock",
+      "visible_to": [
+        "public",
+        "trader",
+        "trader_viewer",
+        "market_contract",
+        "keeper",
+        "rpc_provider",
+        "zama_relayer",
+        "zama_coprocessor",
+        "zama_kms"
+      ],
+      "how": "The ERC-20 side of ERC7984ERC20Wrapper is public; unwrap amounts are publicly decrypted in finalizeUnwrap(). Traders should shield round amounts before the batch window and split/delay unwraps."
+    },
+    {
+      "fact": "Individual order size (lots q), limit price level (L), requested notional (need), and actual escrowed amount (t)",
+      "visible_to": ["trader"],
+      "granted_to": ["trader_viewer"],
+      "how": "FHE ciphertexts (euint64 / euint8). The market contract computes on them without decryption; persistent ACL grants decryption only to the order owner and viewers explicitly added via disclose()."
+    },
+    {
+      "fact": "Running cumulative demand (DL_k), cumulative supply (SL_k), funded order counters, and per-order prefix snapshots",
+      "visible_to": [],
+      "how": "Encrypted internal state (euint64 / euint16) with persistent ACL granted exclusively to the market contract. Neither traders, viewers, nor keepers can decrypt them."
+    },
+    {
+      "fact": "After clearing: ok flag, clearing price index (k*), matched volume (T), buyersRationed flag, and two aggregate totals on the rationed side (priority A_p and inclusive level A_lvl)",
+      "visible_to": [
+        "public",
+        "trader",
+        "trader_viewer",
+        "market_contract",
+        "keeper",
+        "rpc_provider",
+        "zama_relayer",
+        "zama_coprocessor",
+        "zama_kms"
+      ],
+      "how": "Published as a fixed 6-handle tuple at clearing phase 4 and verified on-chain via FHE.checkSignatures() in settle(). If either side has fewer than 3 funded orders or T=0, all fields are masked to false/0 before public decryption."
+    },
+    {
+      "fact": "Individual order fill (x_i), quote payment (x_i * p*), refund (t - spend), and shortfall debts",
+      "visible_to": ["trader"],
+      "granted_to": ["trader_viewer"],
+      "how": "Computed entirely in FHE during claim() / claimRefund(). Every settled order receives exactly two confidential ERC-7984 transfers (unfilled orders receive full refund + encrypted 0). ACL is synced to owner and disclosed viewers."
+    },
+    {
+      "fact": "Inference of an individual order size from public clearing totals in thin or partially known batches",
+      "visible_to": ["public"],
+      "how": "Not a cryptographic decryption: A_lvl - A_p reveals marginal-tier total size. If only 1-2 orders sit at k*, or other orders are known (e.g., operator demo market-maker wallets), subtraction can reveal an individual order's size."
+    },
+    {
+      "fact": "Plaintext of any encrypted handle on-chain",
+      "visible_to": [],
+      "granted_to": ["zama_kms"],
+      "how": "Only a threshold quorum of Zama KMS nodes acting together can decrypt (Zama protocol assumption). Coprocessors evaluate FHE circuits without holding the decryption key."
+    },
+    {
+      "fact": "Requester IP address and wallet address for RPC reads, input proofs, and decryption requests",
+      "visible_to": ["rpc_provider", "zama_relayer"],
+      "how": "Network-layer metadata visible to RPC and relayer endpoints; neither sees ciphertext plaintexts."
+    }
+  ]
+}
