@@ -90,7 +90,7 @@
   {
     "kind": "test",
     "ref": "apps/web/src/test/callbook.test.tsx",
-    "what": "17/17 web terminal tests + typecheck + Vite build passed: fail-closed live testnet guard & chainId=97 enforcement (RT-04), on-chain ladderId/prices preservation (RT-08), raw cUSDC unit formatting (RT-09), neutral FHE lab & visibility badges (RT-12)",
-    "at": "2026-12-18T13:10:46Z"
+    "what": "18/18 web terminal tests + typecheck + Vite build passed: lazy @zama-fhe/sdk 3.9.2 browser transport & fail-closed chainId=97 guard (RT-04), on-chain ladderId/prices preservation (RT-08), raw cUSDC unit formatting (RT-09), neutral FHE lab & visibility badges (RT-12), and 10x9 THREAT-MODEL.md §1 <-> visibility.json cell-for-cell parity",
+    "at": "2026-12-18T14:00:00Z"
   }
 ]

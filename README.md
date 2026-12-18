@@ -2,6 +2,10 @@
 
 **Unaudited testnet software — BNB Chain Privacy Hackathon (Zama Track / Zama Developer Program Season 6).**
 
+- **Live Web Terminal**: [https://callbook.sidecoo.com](https://callbook.sidecoo.com)
+- **GitHub Repository**: [https://github.com/boowenchen/callbook-exchange](https://github.com/boowenchen/callbook-exchange)
+- **License**: [MIT License](LICENSE)
+
 Callbook Exchange is a continuous, admin-free, two-sided confidential batch exchange on BNB Smart Chain built on the **Callbook** encrypted price-ladder auction engine and **Zama fhEVM**. Traders submit FHE-encrypted integer-lot limit orders (`q`, `L`) into continuous 60-second batches; each batch clears on ciphertexts at a single uniform price maximizing matched volume, delivers exact zero-dust settlements in ERC-7984 confidential tokens (`cWBNB` / `cUSDCMock`), and allows traders to selectively disclose individual order details to up to three authorized viewers.
 
 **Target users**: DeFi traders, market makers, and treasuries on BNB Smart Chain who want protection against intra-batch order-flow copying, strategic late entry, and execution-order manipulation without sacrificing permissionless verifiability or exact accounting.
@@ -25,10 +29,11 @@ Instead of relying on generic MEV slogans, we measured 72 hours of live BSC Main
 | Component | Path | Responsibility |
 | --- | --- | --- |
 | **Two-Sided Batch Engine** | `contracts/src/TwoSidedMarket.sol`, `CallbookBook.sol`, `Clearing.sol`, `Orders.sol` | 60s rolling batches, 32-level moving ladder (0.5%/tick), 5-bit encrypted price mux, 6-step bounded FHE clearing, KMS signature settlement, cumulative-floor exact allocation, shortfall debt retry, viewer ACL (`disclose`), 1-hour permissionless `abort()`. |
-| **Immutable Factory** | `contracts/src/MarketFactory.sol` | Admin-free, non-upgradeable EIP-1167 clone factory (`K = 32`, `deadline = 3600s`). |
+| **Immutable Factory** | `contracts/src/MarketFactory.sol` | Admin-free, non-upgradeable EIP-1167 clone factory (`K = 32`, `deadline = 3600s`, `minAnchorVolume = 10,000` lots). |
 | **Confidential WBNB (`cWBNB`)** | `contracts/src/ConfidentialWBNB.sol` | Unmodified OpenZeppelin `ERC7984ERC20Wrapper` v0.5.3 + `ZamaMultiChainConfig` over 18-decimal WBNB (`decimals = 6`, `rate = 10^12`), plus `depositAndWrap(to)` for single-tx native BNB wrapping. |
 | **Deployment Script** | `contracts/script/DeployExchange.s.sol` | Deploys `ConfidentialWBNB`, `MarketFactory`, and `cWBNB/cUSDCMock` market with post-deploy invariant checks. |
-| **Autonomous Keeper** | `keeper/` | Lightweight TypeScript state machine (`roll` / `clearStep` / `publicDecrypt` + `settle` / `claim` / `claimRefund` / `abort` / `withdraw`) with `HCUBlockLimitExceeded` deferral and hard **128 MB** Docker memory cap. |
+| **Autonomous Keeper** | `keeper/` | Lightweight TypeScript state machine (`roll` / `clearStep` / `publicDecrypt` + `settle` / `claim` / `claimRefund` / `abort` / `withdraw`) with `HCUBlockLimitExceeded` (`0xad251174`) deferral, bounded active-batch tracking, and hard **128 MB** Docker memory cap (99.9 MB RSS measured). |
+| **Web Terminal** | `apps/web/` | Static React + Vite + Viem frontend deployed at [callbook.sidecoo.com](https://callbook.sidecoo.com) with offline 24-batch deterministic replay, live BSC Testnet (chain 97) mode integrating `@zama-fhe/sdk` v3.9.2 (`encrypt.worker.js` + COOP/COEP headers), Order-Watching Lab, selective visibility explorer, and mainnet readiness matrix. |
 
 ### Key Protocol Parameters (Enforced On-Chain)
 
@@ -133,11 +138,28 @@ See [`docs/STATIC-ANALYSIS.md`](docs/STATIC-ANALYSIS.md) (0 Critical, 0 High; al
 ```sh
 cd keeper
 npm install
-npm test          # 5 state-machine, deadlock/abort, HCUBlockLimitExceeded & memory tests
-npm run sim       # Deterministic simulation dry-run (< 128 MB RSS)
+npm run typecheck
+npm test          # 6 state-machine, 65-batch abort, 0xad251174 deferral, race-fallback & memory tests
+npm run sim       # Deterministic simulation dry-run (99.9 MB RSS < 128 MB cap)
 ```
 
 Live keeper environment variables (values not committed): `CHAIN_ID`, `RPC_URL`, `MARKET_ADDRESS`, `PRIVATE_KEY`, `RELAYER_URL`, `POLL_INTERVAL_MS`, `WITHDRAW_THRESHOLD_WEI`, optional `PAYOUT_ADDRESS`. Docker Compose enforces `mem_limit: 128m`.
+
+### 6. Web Terminal (`apps/web/`)
+
+```sh
+cd apps/web
+npm install
+npm run typecheck
+npm test          # 18 Vitest suites (conservation, HCU, ABI parity, chain-97 guard, visibility.json <-> THREAT-MODEL.md parity)
+npm run build     # Produces dist/ + copies @zama-fhe/sdk encrypt.worker.js (all files strictly < 25 MiB)
+npm run dev       # Local dev server with COOP: same-origin + COEP: credentialless headers
+```
+
+### Live BSC Testnet (Chain 97) End-to-End Workflow
+
+1. **Browser path (`https://callbook.sidecoo.com`)**: Switch mode to **BSC Testnet (Chain 97)**, connect an EIP-1193 wallet on chain 97, load a deployed `TwoSidedMarket` + `ConfidentialWBNB` address, wrap `cUSDCMock` / `depositAndWrap()` tBNB, click **Approve Market Operator** (`setOperator()`), click **Initialize `@zama-fhe/sdk` (Chain 97)** to fetch live Zama FHE key material into `/encrypt.worker.js`, then submit encrypted `(euint64 q, euint8 L)` orders and advance via `clearStep()` -> `settle()` -> `claim([id])` -> `disclose(id, viewer)`. Until `@zama-fhe/sdk` finishes live initialization, submission stays strictly fail-closed disabled (zero mock handles or empty `0x` proofs).
+2. **CLI / headless path**: Deploy via `cd contracts && forge script script/DeployExchange.s.sol:DeployExchange --rpc-url https://bsc-testnet-rpc.publicnode.com --broadcast` (with a funded testnet key), encrypt `(euint64, euint8)` inputs with `@zama-fhe/sdk` v3.9.2 (`bscTestnet` preset from `@zama-fhe/sdk/chains`), and run the autonomous keeper (`cd keeper && npm start`) to drive `roll` -> `clearStep` -> `settle` -> `claim` -> `abort`.
 
 ---
 
@@ -145,10 +167,13 @@ Live keeper environment variables (values not committed): `CHAIN_ID`, `RPC_URL`,
 
 All measured outputs are indexed in [`evidence.json`](evidence.json):
 - [`docs/CONTINUOUS-20-BATCHES.md`](docs/CONTINUOUS-20-BATCHES.md) — 24 consecutive two-sided FHE batches (19 settled + 5 cancelled, 53,895 lots & 35,830,347 raw quote conserved with 0 dust)
-- [`docs/HCU.md`](docs/HCU.md) — Full HCU / depth / gas table verifying every production call stays `<= 15M HCU` and `<= 4M depth`
+- [`docs/HCU.md`](docs/HCU.md) — Full HCU / depth / gas table verifying every production call stays `<= 15M HCU` and `<= 4M depth` (including 0-HCU sub-quorum fast-cancel)
 - [`docs/STATIC-ANALYSIS.md`](docs/STATIC-ANALYSIS.md) — Slither 0.11.6 report (0 Critical / 0 High)
+- [`docs/REDTEAM-REPORT.md`](docs/REDTEAM-REPORT.md) — Blind adversarial red-team report & full remediation verification (`RT-01` through `RT-14`, 0 Critical / 0 High remaining)
 - [`docs/MAINNET-READINESS.md`](docs/MAINNET-READINESS.md) — Verified vs. BSC Mainnet prerequisites
 - [`contracts/script/mutation.log`](contracts/script/mutation.log) — 5/5 substantive mutants killed
+- [`keeper/test/keeper.test.ts`](keeper/test/keeper.test.ts) — 6/6 keeper tests + simulation dry-run (`99.9 MB RSS < 128 MB`)
+- [`apps/web/src/test/callbook.test.tsx`](apps/web/src/test/callbook.test.tsx) — 18/18 web terminal tests + TypeScript typecheck + production Vite build
 
 ---
 
@@ -176,9 +201,9 @@ Callbook Exchange shares the core encrypted two-sided price-ladder auction mathe
 - **Limitations & Trust Assumptions**: Detailed in [`THREAT-MODEL.md`](THREAT-MODEL.md) (§3 and §6).
 - **Next Milestones**:
   1. Broadcast `DeployExchange.s.sol` on live BSC Testnet (chain 97) and execute 20+ live consecutive batches with public BscScan receipts.
-  2. Deploy web frontend with browser WASM SDK pre-warming, COOP/COEP verification, and `<visibility-matrix>` / `<evidence-list>` panels.
+  2. Benchmark live multithreaded browser WASM encryption latency with `@zama-fhe/sdk` v3.9.2 on the deployed Chain 97 market under Cloudflare Pages COOP/COEP headers (`https://callbook.sidecoo.com`).
   3. External FHE + smart-contract security audit prior to BSC Mainnet (chain 56) launch after Zama mainnet activation.
 
 ## Dependencies & License
 
-Built with `@fhevm/solidity` 0.14.9 (BSD-3-Clause-Clear), `@fhevm/forge` 0.14.2, OpenZeppelin `confidential-contracts` 0.5.3 (MIT), OpenZeppelin `contracts` 5.6.1 (MIT), and `viem` (MIT). Licensed under the [MIT License](LICENSE).
+Built with `@fhevm/solidity` 0.14.9 (BSD-3-Clause-Clear), `@fhevm/forge` 0.14.2, `@zama-fhe/sdk` 3.9.2 (BSD-3-Clause-Clear), OpenZeppelin `confidential-contracts` 0.5.3 (MIT), OpenZeppelin `contracts` 5.6.1 (MIT), React 19 (MIT), Vite 6 (MIT), and `viem` (MIT). Licensed under the [MIT License](LICENSE).

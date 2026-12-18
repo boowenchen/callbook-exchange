@@ -6,6 +6,7 @@ import {
   type BatchStateName,
 } from "../contracts/abi";
 import { RECORDED_24_BATCHES, type RecordedBatch } from "../data/batches24";
+import type { BrowserFheSession, LiveFheSdkStatus } from "../lib/fheSdk";
 import type { WasmThreadingStatus } from "../lib/isolation";
 import {
   buildLadderTicks,
@@ -25,6 +26,9 @@ import {
   buildFundingHelperTxs,
   buildGrantViewerAccessTx,
   buildRollTx,
+  buildSettleTx,
+  buildSubmitOrderTx,
+  readLiveBatchHandles,
   readLiveMarketState,
   sendPreparedTransaction,
   type LiveMarketSnapshot,
@@ -60,7 +64,10 @@ const CLEARING_PHASES = [
 interface TradingDeskProps {
   mode: AppMode;
   wasmStatus: WasmThreadingStatus;
-  liveFheSdkLoaded: boolean;
+  fheSession: BrowserFheSession | null;
+  liveFheSdkStatus: LiveFheSdkStatus;
+  liveFheSdkError: string | null;
+  onInitFheSdk: (relayerUrl?: string) => Promise<void>;
   wallet: WalletSession | null;
   onConnectWallet: () => void;
   onSwitchTestnet: () => void;
@@ -69,7 +76,10 @@ interface TradingDeskProps {
 export function TradingDesk({
   mode,
   wasmStatus,
-  liveFheSdkLoaded,
+  fheSession,
+  liveFheSdkStatus,
+  liveFheSdkError,
+  onInitFheSdk,
   wallet,
   onConnectWallet,
   onSwitchTestnet,
@@ -80,9 +90,11 @@ export function TradingDesk({
   const [replayClearingStep, setReplayClearingStep] = useState<number>(0);
   const [secondsLeft, setSecondsLeft] = useState<number>(42);
 
-  // Live Testnet custom market address
+  // Live Testnet custom market address & optional relayer override
   const [marketAddressInput, setMarketAddressInput] = useState<string>("");
   const [cwBnbAddressInput, setCwBnbAddressInput] = useState<string>("");
+  const [relayerUrlInput, setRelayerUrlInput] = useState<string>("https://relayer.testnet.zama.org");
+  const [isEncryptingOrder, setIsEncryptingOrder] = useState<boolean>(false);
   const [liveSnapshot, setLiveSnapshot] = useState<LiveMarketSnapshot | null>(null);
   const [liveStatusMsg, setLiveStatusMsg] = useState<string>(
     "Chain 97 fork verified (block 149,189,711). Paste a deployed TwoSidedMarket address to read live chain 97 state, or inspect the 24 verified batches in Deterministic Replay."
@@ -186,16 +198,19 @@ export function TradingDesk({
   // RT-04 fail-closed gate for Live Testnet encrypted order submission
   const liveSubmitBlockReason = useMemo(() => {
     if (mode !== "testnet") return null;
-    if (!liveFheSdkLoaded) {
-      return "Live encrypted order submission is fail-closed disabled: browser @zama-fhe/sdk relayer bundle is not loaded in this static build (zero mock handles or empty 0x proofs are ever broadcast).";
+    if (liveFheSdkStatus !== "ready" || !fheSession) {
+      return "Live encrypted order submission is fail-closed until @zama-fhe/sdk (chain 97) is initialized above (zero mock handles or empty 0x proofs are ever broadcast).";
     }
     if (!wallet) return "Connect an EIP-1193 wallet on BSC Testnet (chain 97).";
     if (!wallet.isTestnet97) return `Switch wallet from chain ${wallet.chainId} to BSC Testnet (chain 97).`;
     if (!isAddress(marketAddressInput) || !liveSnapshot) {
       return "Load a deployed TwoSidedMarket address on chain 97 first.";
     }
+    if (isEncryptingOrder) {
+      return "Encrypting (euint64 q, euint8 L) and requesting Zama relayer input proof...";
+    }
     return null;
-  }, [mode, liveFheSdkLoaded, wallet, marketAddressInput, liveSnapshot]);
+  }, [mode, liveFheSdkStatus, fheSession, wallet, marketAddressInput, liveSnapshot, isEncryptingOrder]);
 
   const pushLog = (entry: string) => {
     setActionLog((prev) => [`[${new Date().toISOString().slice(11, 19)} UTC] ${entry}`, ...prev].slice(0, 8));
@@ -248,15 +263,54 @@ export function TradingDesk({
     }
   };
 
-  // Submit order: Replay mode simulates deterministically; Testnet mode is strictly fail-closed until live FHE SDK is loaded (RT-04)
+  // Submit order: Replay mode simulates deterministically; Testnet mode uses real @zama-fhe/sdk encryption (RT-04)
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (mode === "testnet") {
-      setTicketNotice(
-        liveSubmitBlockReason ??
-          "Live FHE order submission requires a real browser @zama-fhe/sdk inputProof."
-      );
+      if (liveSubmitBlockReason || !fheSession || !wallet || !liveSnapshot || !isAddress(marketAddressInput)) {
+        setTicketNotice(
+          liveSubmitBlockReason ??
+            "Live FHE order submission requires an initialized @zama-fhe/sdk session on chain 97."
+        );
+        return;
+      }
+      const marketAddr = marketAddressInput as Address;
+      setIsEncryptingOrder(true);
+      setTicketNotice("Encrypting (euint64 q, euint8 L) via @zama-fhe/sdk Web Worker and requesting Zama relayer inputProof...");
+      try {
+        const encrypted = await fheSession.encryptOrder({
+          marketAddress: marketAddr,
+          traderAddress: wallet.address,
+          lots: parsedLots,
+          limitLevel: selectedLevel,
+        });
+        const tx = buildSubmitOrderTx({
+          marketAddress: marketAddr,
+          side,
+          ladderId: liveSnapshot.ladderId,
+          maxBatchId: BigInt(liveSnapshot.currentBatch + 1),
+          encryptedQuantity: encrypted.encryptedQuantity,
+          encryptedLimit: encrypted.encryptedLimit,
+          inputProof: encrypted.inputProof,
+        });
+        setTicketNotice(
+          `Encrypted in ${encrypted.encryptMs} ms. Confirm ${side === "buy" ? "submitBuy" : "submitSell"} (+0.0001 BNB fee) in wallet...`
+        );
+        const hash = await sendPreparedTransaction(wallet.address, tx);
+        setTicketNotice(
+          `[Chain 97] ${side === "buy" ? "submitBuy" : "submitSell"} broadcast: ${shortenHash(hash)} (encrypted in ${encrypted.encryptMs} ms).`
+        );
+        pushLog(
+          `[Chain 97] Encrypted ${side.toUpperCase()} submitted (${formatLots(parsedLots)} lots @ L${selectedLevel}, tx ${shortenHash(hash)}).`
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Encrypted order submission failed.";
+        setTicketNotice(`[Chain 97] ${msg}`);
+        pushLog(`[Chain 97] Encrypted submit failed: ${msg}`);
+      } finally {
+        setIsEncryptingOrder(false);
+      }
       return;
     }
 
@@ -301,9 +355,28 @@ export function TradingDesk({
         return;
       }
       if (action === "settle") {
-        pushLog(
-          "settle() requires signed Zama KMS public-decryption cleartexts + proof from the relayer; use the autonomous keeper or relayer CLI."
-        );
+        if (!fheSession || liveFheSdkStatus !== "ready") {
+          pushLog(
+            "Initialize @zama-fhe/sdk (chain 97) first to fetch signed Zama KMS public-decryption proof for settle(), or run the autonomous keeper."
+          );
+          return;
+        }
+        const marketAddr = marketAddressInput as Address;
+        const batchId = BigInt(liveSnapshot.currentBatch);
+        try {
+          pushLog(`[Chain 97] Reading 6 public handles for Batch #${batchId} and requesting KMS proof...`);
+          const batchHandles = await readLiveBatchHandles(marketAddr, batchId);
+          const decrypted = await fheSession.publicDecrypt(batchHandles);
+          const tx = buildSettleTx(marketAddr, batchId, decrypted.cleartexts, decrypted.proof);
+          const hash = await sendPreparedTransaction(session.address, tx);
+          pushLog(
+            `[Chain 97] settle(${batchId}) sent (${decrypted.decryptMs} ms publicDecrypt): ${shortenHash(hash)}.`
+          );
+        } catch (err) {
+          pushLog(
+            err instanceof Error ? `[Chain 97] settle() failed: ${err.message}` : "settle() cancelled."
+          );
+        }
         return;
       }
       const marketAddr = marketAddressInput as Address;
@@ -603,9 +676,9 @@ export function TradingDesk({
         </section>
       )}
 
-      {/* Live Contract Address Input (Testnet Mode only) */}
+      {/* Live Contract Address Input, Browser Zama SDK Init & E2E Flow Guide (Testnet Mode only) */}
       {mode === "testnet" && (
-        <section className="panel compact-panel" aria-label="BSC Testnet contract targets">
+        <section className="panel compact-panel" aria-label="BSC Testnet contract targets and Zama SDK">
           <div className="testnet-connect-grid">
             <label className="field-inline">
               <span>TwoSidedMarket (Chain 97)</span>
@@ -631,6 +704,60 @@ export function TradingDesk({
               Read Chain 97 State
             </button>
           </div>
+
+          <div className="testnet-connect-grid" style={{ marginTop: "0.75rem" }}>
+            <label className="field-inline">
+              <span>Zama Relayer Endpoint (Chain 97)</span>
+              <input
+                type="text"
+                className="input mono"
+                value={relayerUrlInput}
+                onChange={(e) => setRelayerUrlInput(e.target.value.trim())}
+                placeholder="https://relayer.testnet.zama.org"
+              />
+            </label>
+            <div className="field-inline">
+              <span>Browser FHE Runtime (@zama-fhe/sdk 3.9.2)</span>
+              <div className="mono muted-inline">
+                {liveFheSdkStatus === "ready" && fheSession
+                  ? `Ready on Chain 97 (${fheSession.initMs} ms init · Web Worker offload)`
+                  : liveFheSdkStatus === "loading"
+                    ? "Downloading Zama FHE key & initializing Web Worker..."
+                    : liveFheSdkStatus === "error"
+                      ? `Init failed: ${liveFheSdkError ?? "relayer unreachable"}`
+                      : "Not initialized (fail-closed until explicitly initialized)"}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={liveFheSdkStatus === "loading"}
+              onClick={() => void onInitFheSdk(relayerUrlInput)}
+            >
+              {liveFheSdkStatus === "loading"
+                ? "Initializing SDK..."
+                : liveFheSdkStatus === "ready"
+                  ? "Re-Initialize Zama SDK"
+                  : "Initialize @zama-fhe/sdk (Chain 97)"}
+            </button>
+          </div>
+
+          <div className="e2e-flow-guide">
+            <div className="muted-label">End-to-End BSC Testnet (Chain 97) Flow</div>
+            <ol className="e2e-steps mono">
+              <li>Connect MetaMask/Rabby on BSC Testnet (Chain 97) and load deployed <code>TwoSidedMarket</code> + <code>ConfidentialWBNB</code> addresses.</li>
+              <li>Mint/wrap <code>cUSDCMock</code> or <code>depositAndWrap()</code> tBNB, then click <code>Approve Market Operator</code> (<code>setOperator()</code>).</li>
+              <li>Click <strong>Initialize @zama-fhe/sdk (Chain 97)</strong> to fetch live Zama FHE keys into the browser Web Worker (<code>/encrypt.worker.js</code>).</li>
+              <li>Submit encrypted <code>(euint64 q, euint8 L)</code> orders via <code>submitBuy</code> / <code>submitSell</code> (+0.0001 BNB keeper fee).</li>
+              <li>Advance via <code>clearStep()</code> &rarr; <code>settle()</code> (KMS public decryption) &rarr; <code>claim([id])</code> &rarr; optional <code>disclose(id, viewer)</code>.</li>
+            </ol>
+            <p className="privacy-tip mono" style={{ marginTop: "0.4rem" }}>
+              CLI / headless alternative (if browser relayer CORS or wallet is unavailable): run{" "}
+              <code>cd contracts &amp;&amp; forge script script/DeployExchange.s.sol:DeployExchange --rpc-url https://bsc-testnet-rpc.publicnode.com</code>{" "}
+              and advance batches autonomously with <code>cd keeper &amp;&amp; npm start</code> (see README §Live Testnet Workflow).
+            </p>
+          </div>
+
           <div className="address-chips mono">
             <span>cUSDCMock: {shortenHash(CHAIN_97_ADDRESSES.cUSDCMock, 8, 6)}</span>
             <span>USDCMock: {shortenHash(CHAIN_97_ADDRESSES.USDCMock, 8, 6)}</span>
@@ -799,9 +926,9 @@ export function TradingDesk({
               <span className="mono muted-inline">
                 {mode === "replay"
                   ? "Offline Replay Mode"
-                  : liveFheSdkLoaded
-                    ? "Live FHE SDK Active"
-                    : "Fail-Closed · No Browser FHE SDK"}
+                  : liveFheSdkStatus === "ready"
+                    ? "@zama-fhe/sdk Active (Chain 97)"
+                    : "Fail-Closed · Initialize Zama SDK"}
               </span>
             </div>
 
@@ -911,7 +1038,13 @@ export function TradingDesk({
                 className={`btn btn-block ${side === "buy" ? "btn-bid" : "btn-ask"}`}
               >
                 {mode === "testnet"
-                  ? "Live Submit Disabled (Requires Browser @zama-fhe/sdk)"
+                  ? liveFheSdkStatus !== "ready"
+                    ? "Live Submit Disabled (Initialize @zama-fhe/sdk First)"
+                    : isEncryptingOrder
+                      ? "Encrypting Order via @zama-fhe/sdk..."
+                      : side === "buy"
+                        ? `Encrypt & Submit Live Buy (${formatUsdPrice(selectedTick.price)})`
+                        : `Encrypt & Submit Live Sell (${formatUsdPrice(selectedTick.price)})`
                   : side === "buy"
                     ? `Simulate Replay Buy (${formatUsdPrice(selectedTick.price)})`
                     : `Simulate Replay Sell (${formatUsdPrice(selectedTick.price)})`}
@@ -1130,8 +1263,12 @@ export function TradingDesk({
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                disabled={mode === "testnet"}
-                title={mode === "testnet" ? "settle() requires signed Zama KMS public-decryption proof" : undefined}
+                disabled={mode === "testnet" && liveFheSdkStatus !== "ready"}
+                title={
+                  mode === "testnet" && liveFheSdkStatus !== "ready"
+                    ? "Initialize @zama-fhe/sdk (chain 97) to fetch signed Zama KMS public-decryption proof"
+                    : undefined
+                }
                 onClick={() => handleManualAdvance("settle")}
               >
                 3. settle()

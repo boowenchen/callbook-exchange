@@ -54,7 +54,7 @@ export function VisibilityReadiness() {
           <div>
             <h2>Selective Visibility — Who Sees What</h2>
             <p className="panel-subcopy">
-              Loaded directly from repository single-source-of-truth <code>visibility.json</code> ({REPO_VISIBILITY.facts.length} audited data surfaces across {REPO_VISIBILITY.actors.length} actors).
+              Loaded directly from repository single-source-of-truth <code>visibility.json</code> ({REPO_VISIBILITY.facts.length} tracked data surfaces across {REPO_VISIBILITY.actors.length} actors).
             </p>
           </div>
 

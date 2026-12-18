@@ -1,3 +1,4 @@
+import type { LiveFheSdkStatus } from "../lib/fheSdk";
 import type { WasmThreadingStatus } from "../lib/isolation";
 import { shortenHash } from "../lib/ladder";
 import type { WalletSession } from "../lib/wallet";
@@ -8,36 +9,44 @@ interface TopBarProps {
   mode: AppMode;
   onModeChange: (mode: AppMode) => void;
   wasmStatus: WasmThreadingStatus;
-  liveFheSdkLoaded: boolean;
+  liveFheSdkStatus: LiveFheSdkStatus;
+  liveFheInitMs: number | null;
   wallet: WalletSession | null;
   walletError: string | null;
   onConnectWallet: () => void;
   onSwitchTestnet: () => void;
+  githubRepoUrl: string;
 }
 
 export function TopBar({
   mode,
   onModeChange,
   wasmStatus,
-  liveFheSdkLoaded,
+  liveFheSdkStatus,
+  liveFheInitMs,
   wallet,
   walletError,
   onConnectWallet,
   onSwitchTestnet,
+  githubRepoUrl,
 }: TopBarProps) {
   const sdkBadgeClass =
     mode === "replay"
       ? "status-pill pill-neutral"
-      : liveFheSdkLoaded
+      : liveFheSdkStatus === "ready"
         ? "status-pill pill-ok"
         : "status-pill pill-warn";
 
   const sdkBadgeText =
     mode === "replay"
       ? "Deterministic Replay (Offline)"
-      : liveFheSdkLoaded
-        ? "Live Zama FHE SDK Loaded"
-        : "Live FHE SDK: Not Loaded";
+      : liveFheSdkStatus === "ready"
+        ? `@zama-fhe/sdk Active (${liveFheInitMs ?? 0}ms)`
+        : liveFheSdkStatus === "loading"
+          ? "Initializing @zama-fhe/sdk..."
+          : liveFheSdkStatus === "error"
+            ? "Live FHE SDK: Init Failed"
+            : "Live FHE SDK: Not Initialized";
 
   return (
     <header className="topbar">
@@ -97,13 +106,23 @@ export function TopBar({
           title={
             mode === "replay"
               ? "Offline deterministic replay of ContinuousBatchesTest (no live Zama relayer encryption required)."
-              : liveFheSdkLoaded
-                ? "Browser @zama-fhe/sdk relayer instance active."
-                : "Browser @zama-fhe/sdk relayer instance not loaded; live encrypted order submission is fail-closed disabled."
+              : liveFheSdkStatus === "ready"
+                ? "Official @zama-fhe/sdk v3.9.2 initialized on BSC Testnet (chain 97)."
+                : "Click Initialize @zama-fhe/sdk in BSC Testnet mode to load real FHE key material; live submission stays fail-closed until ready."
           }
         >
           <span className="mono">{sdkBadgeText}</span>
         </div>
+
+        <a
+          href={githubRepoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="topbar-link mono"
+          title="View source contracts, keeper, red-team report, and verification evidence on GitHub"
+        >
+          GitHub
+        </a>
 
         {wallet ? (
           <div className="wallet-group">

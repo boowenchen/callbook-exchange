@@ -222,6 +222,32 @@ export function buildClearStepTx(marketAddress: Address, batchId: bigint) {
   };
 }
 
+export function buildSettleTx(marketAddress: Address, batchId: bigint, cleartexts: Hex, proof: Hex) {
+  return {
+    to: marketAddress,
+    data: encodeFunctionData({
+      abi: TWO_SIDED_MARKET_ABI,
+      functionName: "settle",
+      args: [batchId, cleartexts, proof],
+    }),
+  };
+}
+
+export async function readLiveBatchHandles(
+  marketAddress: Address,
+  batchId: bigint,
+  rpcUrl: string = CHAIN_97_ADDRESSES.RPC_URL
+): Promise<Hex[]> {
+  const client = getPublicTestnetClient(rpcUrl);
+  const raw = await client.readContract({
+    address: marketAddress,
+    abi: TWO_SIDED_MARKET_ABI,
+    functionName: "handles",
+    args: [batchId],
+  });
+  return [...raw];
+}
+
 export function buildAbortTx(marketAddress: Address, batchId: bigint) {
   return {
     to: marketAddress,

@@ -1,11 +1,18 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ConservationProof } from "./components/ConservationProof";
 import { OrderWatchingLab } from "./components/OrderWatchingLab";
 import { TopBar, type AppMode } from "./components/TopBar";
 import { TradingDesk } from "./components/TradingDesk";
 import { VisibilityReadiness } from "./components/VisibilityReadiness";
+import {
+  initializeBrowserZamaSdk,
+  type BrowserFheSession,
+  type LiveFheSdkStatus,
+} from "./lib/fheSdk";
 import { detectWasmIsolation } from "./lib/isolation";
 import { connectInjectedWallet, switchToBscTestnet, type WalletSession } from "./lib/wallet";
+
+const GITHUB_REPO_URL = "https://github.com/boowenchen/callbook-exchange";
 
 type TabId = "desk" | "proof" | "lab" | "visibility";
 
@@ -21,6 +28,9 @@ export function App() {
   const [mode, setMode] = useState<AppMode>("replay");
   const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
+  const [fheSession, setFheSession] = useState<BrowserFheSession | null>(null);
+  const [liveFheSdkStatus, setLiveFheSdkStatus] = useState<LiveFheSdkStatus>("unloaded");
+  const [liveFheSdkError, setLiveFheSdkError] = useState<string | null>(null);
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
     desk: null,
     proof: null,
@@ -29,8 +39,31 @@ export function App() {
   });
 
   const wasmStatus = useMemo(() => detectWasmIsolation(), []);
-  // Honest FHE browser SDK state (RT-04): no browser @zama-fhe/sdk relayer bundle is loaded in this static build.
-  const liveFheSdkLoaded = false;
+
+  useEffect(() => {
+    return () => {
+      fheSession?.dispose();
+    };
+  }, [fheSession]);
+
+  const handleInitFheSdk = async (relayerUrl?: string) => {
+    setLiveFheSdkError(null);
+    setLiveFheSdkStatus("loading");
+    try {
+      fheSession?.dispose();
+      const session = await initializeBrowserZamaSdk({ relayerUrl });
+      setFheSession(session);
+      setLiveFheSdkStatus("ready");
+    } catch (err) {
+      setFheSession(null);
+      setLiveFheSdkStatus("error");
+      setLiveFheSdkError(
+        err instanceof Error
+          ? err.message
+          : "Failed to initialize @zama-fhe/sdk browser runtime for BSC Testnet (chain 97)."
+      );
+    }
+  };
 
   const handleSelectTab = (id: TabId) => {
     setActiveTab(id);
@@ -91,11 +124,13 @@ export function App() {
         mode={mode}
         onModeChange={setMode}
         wasmStatus={wasmStatus}
-        liveFheSdkLoaded={liveFheSdkLoaded}
+        liveFheSdkStatus={liveFheSdkStatus}
+        liveFheInitMs={fheSession?.initMs ?? null}
         wallet={wallet}
         walletError={walletError}
         onConnectWallet={handleConnectWallet}
         onSwitchTestnet={handleSwitchTestnet}
+        githubRepoUrl={GITHUB_REPO_URL}
       />
 
       <nav className="tab-rail" aria-label="Terminal views">
@@ -135,7 +170,10 @@ export function App() {
             <TradingDesk
               mode={mode}
               wasmStatus={wasmStatus}
-              liveFheSdkLoaded={liveFheSdkLoaded}
+              fheSession={fheSession}
+              liveFheSdkStatus={liveFheSdkStatus}
+              liveFheSdkError={liveFheSdkError}
+              onInitFheSdk={handleInitFheSdk}
               wallet={wallet}
               onConnectWallet={handleConnectWallet}
               onSwitchTestnet={handleSwitchTestnet}
@@ -157,7 +195,17 @@ export function App() {
       </main>
 
       <footer className="terminal-footer mono">
-        <span>Callbook Exchange · Continuous Two-Sided Confidential Batch Exchange on BNB Smart Chain</span>
+        <span>
+          Callbook Exchange · Zama Track (Zama Developer Program Season 6) ·{" "}
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-link"
+          >
+            GitHub Repository
+          </a>
+        </span>
         <span>Unaudited testnet software · Admin-free contracts · Zero external analytics · MIT License</span>
       </footer>
     </div>

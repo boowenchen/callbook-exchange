@@ -331,7 +331,52 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     }
   });
 
-  it("renders all tabs cleanly, never fakes FHE SDK Ready, and fail-closes Live Testnet submission (RT-04)", () => {
+  it("matches THREAT-MODEL.md §1 cell-for-cell against visibility.json across all 10 facts x 9 actors", () => {
+    const tm = fs.readFileSync(path.join(REPO_ROOT, "THREAT-MODEL.md"), "utf8");
+    const section1Match = tm.match(/## 1\. What We Protect[\s\S]*?(?=\n## 2\.)/);
+    expect(section1Match).not.toBeNull();
+
+    const tableLines = section1Match![0]
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith("|") && l.endsWith("|"));
+
+    // Header + separator + 10 fact rows
+    expect(tableLines.length).toBe(2 + REPO_VISIBILITY.facts.length);
+
+    const parseRow = (line: string) =>
+      line
+        .slice(1, -1)
+        .split("|")
+        .map((c) => c.trim());
+
+    const headerCells = parseRow(tableLines[0]);
+    // [Fact, ...9 actors, How It Is Enforced]
+    expect(headerCells.length).toBe(2 + REPO_VISIBILITY.actors.length);
+    for (let a = 0; a < REPO_VISIBILITY.actors.length; a++) {
+      expect(headerCells[a + 1]).toContain(`(\`${REPO_VISIBILITY.actors[a]}\`)`);
+    }
+
+    for (let i = 0; i < REPO_VISIBILITY.facts.length; i++) {
+      const factObj = REPO_VISIBILITY.facts[i];
+      const cells = parseRow(tableLines[i + 2]);
+      expect(cells.length).toBe(2 + REPO_VISIBILITY.actors.length);
+      expect(cells[0]).toBe(factObj.fact);
+      expect(cells[cells.length - 1]).toBe(factObj.how);
+
+      for (let a = 0; a < REPO_VISIBILITY.actors.length; a++) {
+        const actor = REPO_VISIBILITY.actors[a];
+        const expected = factObj.visible_to.includes(actor)
+          ? "Visible"
+          : factObj.granted_to?.includes(actor)
+            ? "Granted"
+            : "Hidden";
+        expect(cells[a + 1], `Mismatch at fact[${i}] actor=${actor}`).toBe(expected);
+      }
+    }
+  });
+
+  it("renders all tabs cleanly, links GitHub repo, never fakes FHE SDK Ready, and fail-closes Live Testnet submission (RT-04)", () => {
     render(<App />);
 
     expect(screen.getByText("Callbook Exchange")).toBeInTheDocument();
@@ -339,12 +384,19 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     expect(screen.queryByText(/FHE SDK Ready/i)).not.toBeInTheDocument();
     expect(screen.getByText("32-Level Price Ladder")).toBeInTheDocument();
 
+    // GitHub repo links present in TopBar & Footer
+    const repoLinks = screen
+      .getAllByRole("link")
+      .filter((a) => a.getAttribute("href") === "https://github.com/boowenchen/callbook-exchange");
+    expect(repoLinks.length).toBeGreaterThanOrEqual(2);
+
     fireEvent.click(screen.getByRole("button", { name: /2\. clearStep\(\)/i }));
     expect(screen.getByText(/Manual clearStep\(1\)/i)).toBeInTheDocument();
 
-    // Switch to BSC Testnet mode -> live submit button must be fail-closed disabled
+    // Switch to BSC Testnet mode -> live submit button must be fail-closed disabled until @zama-fhe/sdk initialized
     fireEvent.click(screen.getByRole("button", { name: /BSC Testnet \(Chain 97\)/i }));
-    expect(screen.getByText("Live FHE SDK: Not Loaded")).toBeInTheDocument();
+    expect(screen.getByText("Live FHE SDK: Not Initialized")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Initialize @zama-fhe\/sdk \(Chain 97\)/i })).toBeInTheDocument();
     const submitBtn = screen.getByRole("button", { name: /Live Submit Disabled/i });
     expect(submitBtn).toBeDisabled();
 
@@ -363,9 +415,11 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     expect(screen.getByText("8 txs")).toBeInTheDocument();
     expect(screen.getByText("$394")).toBeInTheDocument();
 
-    // Switch to Visibility & Readiness -> IP metadata shows NOT VISIBLE (not HIDDEN (FHE))
+    // Switch to Visibility & Readiness -> "tracked data surfaces" (never "audited data surfaces"), IP shows NOT VISIBLE
     fireEvent.click(screen.getByRole("tab", { name: /Visibility & Readiness/i }));
     expect(screen.getByRole("heading", { name: /Selective Visibility — Who Sees What/i })).toBeInTheDocument();
+    expect(screen.getByText(/10 tracked data surfaces across 9 actors/i)).toBeInTheDocument();
+    expect(screen.queryByText(/audited data surfaces/i)).not.toBeInTheDocument();
     expect(screen.getAllByText("NOT VISIBLE").length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByRole("button", { name: /Authorized Viewer \(disclose\)/i }));
     expect(screen.getAllByText("GRANTED (ACL)").length).toBeGreaterThanOrEqual(2);

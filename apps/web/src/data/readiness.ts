@@ -36,7 +36,7 @@ export const MAINNET_READINESS_MATRIX: readonly ReadinessRow[] = [
   {
     area: "Keeper & Fee Economics",
     verified:
-      "Autonomous TypeScript keeper verified in simulation (6-step clear, settle, <=6 full / <=2 rationed claims, 1h abort recovery, HCUBlockLimitExceeded deferral) under 128 MB Docker memory cap (98.9 MB RSS).",
+      "Autonomous TypeScript keeper verified in simulation (6-step clear, settle, <=6 full / <=2 rationed claims, 1h abort recovery, HCUBlockLimitExceeded deferral) under 128 MB Docker memory cap (99.9 MB RSS).",
     mainnetPrerequisite:
       "Mainnet gas economics & fee calibration: Current 0.0001 BNB per-order fee (60% clearing / 30% claiming / 10% completion) is sized for testnet and must be calibrated against live BSC gas and Zama protocol fees.",
   },
@@ -69,7 +69,7 @@ export const NETWORK_ADDRESSES: readonly NetworkAddressRow[] = [
 ] as const;
 
 /**
- * BSC Mainnet empirical dataset anchored in S1-launch/data/REPORT.md
+ * BSC Mainnet empirical dataset (72h sniping + 24h sandwich measurement).
  * Blocks 139,445,529 -> 140,021,132 (2026-12-15 to 2026-12-18 UTC+8).
  */
 export const BSC_EMPIRICAL_DATA = {

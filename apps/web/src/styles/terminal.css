@@ -1435,6 +1435,45 @@ code {
   border: 1px solid rgba(212, 175, 106, 0.35);
 }
 
+/* Links & Live E2E Guide */
+.topbar-link {
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--accent-gold);
+  text-decoration: none;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.topbar-link:hover {
+  border-color: var(--accent-gold);
+  color: var(--text-primary);
+}
+.footer-link {
+  color: var(--accent-gold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.footer-link:hover {
+  color: var(--text-primary);
+}
+.e2e-flow-guide {
+  margin-top: 0.75rem;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+.e2e-steps {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  display: grid;
+  gap: 4px;
+}
+
 /* Footer */
 .terminal-footer {
   border-top: 1px solid var(--border-subtle);
