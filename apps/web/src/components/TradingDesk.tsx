@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { isAddress, parseEther, type Address, type Hex } from "viem";
+import { isAddress, parseEther, type Address } from "viem";
 import {
   CHAIN_97_ADDRESSES,
   PROTOCOL_CONSTANTS,
@@ -9,16 +9,22 @@ import { RECORDED_24_BATCHES, type RecordedBatch } from "../data/batches24";
 import type { WasmThreadingStatus } from "../lib/isolation";
 import {
   buildLadderTicks,
+  buildTicksFromOnChainPrices,
   computeLadderId,
   formatBnbFromLots,
   formatLots,
+  formatRawUsdc,
   formatUsdPrice,
   shortenHash,
 } from "../lib/ladder";
 import {
+  buildAbortTx,
+  buildClaimRefundTx,
+  buildClaimTx,
+  buildClearStepTx,
   buildFundingHelperTxs,
   buildGrantViewerAccessTx,
-  buildSubmitOrderTx,
+  buildRollTx,
   readLiveMarketState,
   sendPreparedTransaction,
   type LiveMarketSnapshot,
@@ -54,17 +60,19 @@ const CLEARING_PHASES = [
 interface TradingDeskProps {
   mode: AppMode;
   wasmStatus: WasmThreadingStatus;
-  sdkWarmState: "warming" | "ready";
+  liveFheSdkLoaded: boolean;
   wallet: WalletSession | null;
   onConnectWallet: () => void;
+  onSwitchTestnet: () => void;
 }
 
 export function TradingDesk({
   mode,
   wasmStatus,
-  sdkWarmState,
+  liveFheSdkLoaded,
   wallet,
   onConnectWallet,
+  onSwitchTestnet,
 }: TradingDeskProps) {
   // Replay state
   const [replayIndex, setReplayIndex] = useState<number>(0); // 0..23 -> Batch 1..24
@@ -72,30 +80,28 @@ export function TradingDesk({
   const [replayClearingStep, setReplayClearingStep] = useState<number>(0);
   const [secondsLeft, setSecondsLeft] = useState<number>(42);
 
-  // Live Testnet custom market address (defaults to fork-dry-run placeholder until broadcast)
+  // Live Testnet custom market address
   const [marketAddressInput, setMarketAddressInput] = useState<string>("");
   const [cwBnbAddressInput, setCwBnbAddressInput] = useState<string>("");
   const [liveSnapshot, setLiveSnapshot] = useState<LiveMarketSnapshot | null>(null);
   const [liveStatusMsg, setLiveStatusMsg] = useState<string>(
-    "Chain 97 fork verified (block 149,189,711). Paste a deployed TwoSidedMarket address to read live batch state, or test the full lifecycle in Recorded 24-Batch Replay."
+    "Chain 97 fork verified (block 149,189,711). Paste a deployed TwoSidedMarket address to read live chain 97 state, or inspect the 24 verified batches in Deterministic Replay."
   );
 
   // Order ticket state
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [lotsInput, setLotsInput] = useState<string>("60");
   const [selectedLevel, setSelectedLevel] = useState<number>(20);
-  const [encryptProgress, setEncryptProgress] = useState<number>(0);
-  const [isEncrypting, setIsEncrypting] = useState<boolean>(false);
   const [ticketNotice, setTicketNotice] = useState<string | null>(null);
 
-  // Testnet funding / wrapper state
-  const [usdcMintAmount, setUsdcMintAmount] = useState<string>("50000");
+  // Funding / wrapper state (unified whole USDC -> raw micro-USDC 10^6 scaling across both modes, RT-09)
+  const [usdcWholeAmount, setUsdcWholeAmount] = useState<string>("50");
   const [tbnbWrapAmount, setTbnbWrapAmount] = useState<string>("0.10");
   const [fundingLog, setFundingLog] = useState<string | null>(null);
-  const [wrappedUsdcBalance, setWrappedUsdcBalance] = useState<number>(120_000);
-  const [wrappedBnbLots, setWrappedBnbLots] = useState<number>(100_000);
+  const [wrappedUsdcRawBalance, setWrappedUsdcRawBalance] = useState<number>(120_000_000); // $120.00 = 120,000,000 raw cUSDC
+  const [wrappedBnbLots, setWrappedBnbLots] = useState<number>(100_000); // 0.10 BNB = 100,000 lots
 
-  // Orders & viewer ACL state
+  // Replay order records & viewer ACL state
   const [orders, setOrders] = useState<LocalOrderRecord[]>([
     {
       id: 101,
@@ -104,8 +110,8 @@ export function TradingDesk({
       lots: 45,
       limitLevel: 20,
       limitPrice: 612,
-      escrowLabel: "27,540 cUSDC",
-      ciphertextHandle: "0x7f3a...e912",
+      escrowLabel: formatRawUsdc(45 * 612),
+      ciphertextHandle: "replay-sample-0x7f3a",
       claimed: false,
       decryptedFill: null,
       decryptedRefund: null,
@@ -115,26 +121,49 @@ export function TradingDesk({
   ]);
   const [viewerInput, setViewerInput] = useState<string>("0x70997970C51812dc3A010C7d01b50e0d17dc79C8");
   const [selectedOrderId, setSelectedOrderId] = useState<number>(101);
+  const [liveClaimOrderIdInput, setLiveClaimOrderIdInput] = useState<string>("0");
   const [actionLog, setActionLog] = useState<string[]>([]);
 
   const recordedBatch: RecordedBatch = RECORDED_24_BATCHES[replayIndex];
 
-  // Active ladder ticks
+  // RT-08: Use on-chain liveSnapshot.prices & liveSnapshot.ladderId directly in Testnet mode; never recompute!
+  const isLiveSnapshotActive = mode === "testnet" && liveSnapshot !== null && liveSnapshot.prices.length > 0;
+
+  const ladderTicks = useMemo(() => {
+    if (isLiveSnapshotActive && liveSnapshot) {
+      return buildTicksFromOnChainPrices(liveSnapshot.prices);
+    }
+    return buildLadderTicks(recordedBatch.ladderCenter, PROTOCOL_CONSTANTS.K);
+  }, [isLiveSnapshotActive, liveSnapshot, recordedBatch.ladderCenter]);
+
   const centerPrice = useMemo(() => {
-    if (mode === "testnet" && liveSnapshot && liveSnapshot.prices.length > 0) {
+    if (isLiveSnapshotActive && liveSnapshot) {
       return liveSnapshot.prices[Math.floor(liveSnapshot.prices.length / 2)];
     }
     return recordedBatch.ladderCenter;
-  }, [mode, liveSnapshot, recordedBatch.ladderCenter]);
+  }, [isLiveSnapshotActive, liveSnapshot, recordedBatch.ladderCenter]);
 
-  const ladderTicks = useMemo(() => buildLadderTicks(centerPrice, PROTOCOL_CONSTANTS.K), [centerPrice]);
-  const ladderGrid = useMemo(() => ladderTicks.map((t) => t.price), [ladderTicks]);
-  const ladderId = useMemo(() => computeLadderId(centerPrice, ladderGrid), [centerPrice, ladderGrid]);
+  const ladderId = useMemo(() => {
+    if (isLiveSnapshotActive && liveSnapshot) {
+      return liveSnapshot.ladderId;
+    }
+    return computeLadderId(
+      recordedBatch.ladderCenter,
+      ladderTicks.map((t) => t.price)
+    );
+  }, [isLiveSnapshotActive, liveSnapshot, recordedBatch.ladderCenter, ladderTicks]);
 
   const activeBatchNumber =
     mode === "testnet" && liveSnapshot ? liveSnapshot.currentBatch : recordedBatch.batch;
   const activeState: BatchStateName =
     mode === "testnet" && liveSnapshot ? liveSnapshot.state : replayState;
+
+  // Keep selectedLevel within live ladder length (handles non-32 ladders cleanly, RT-08)
+  useEffect(() => {
+    if (selectedLevel >= ladderTicks.length) {
+      setSelectedLevel(Math.max(0, Math.floor(ladderTicks.length / 2)));
+    }
+  }, [ladderTicks.length, selectedLevel]);
 
   // Countdown tick in replay OPEN state
   useEffect(() => {
@@ -146,11 +175,44 @@ export function TradingDesk({
   }, [mode, replayState]);
 
   const parsedLots = Math.max(1, Math.min(Number.parseInt(lotsInput || "0", 10) || 1, 1_000_000));
-  const selectedTick = ladderTicks[selectedLevel] ?? ladderTicks[16];
-  const requiredEscrowQuote = parsedLots * selectedTick.price;
+  const selectedTick = ladderTicks[selectedLevel] ?? ladderTicks[Math.floor(ladderTicks.length / 2)] ?? {
+    level: 0,
+    price: centerPrice,
+    offsetBps: 0,
+    isCenter: true,
+  };
+  const requiredEscrowQuoteRaw = parsedLots * selectedTick.price;
+
+  // RT-04 fail-closed gate for Live Testnet encrypted order submission
+  const liveSubmitBlockReason = useMemo(() => {
+    if (mode !== "testnet") return null;
+    if (!liveFheSdkLoaded) {
+      return "Live encrypted order submission is fail-closed disabled: browser @zama-fhe/sdk relayer bundle is not loaded in this static build (zero mock handles or empty 0x proofs are ever broadcast).";
+    }
+    if (!wallet) return "Connect an EIP-1193 wallet on BSC Testnet (chain 97).";
+    if (!wallet.isTestnet97) return `Switch wallet from chain ${wallet.chainId} to BSC Testnet (chain 97).`;
+    if (!isAddress(marketAddressInput) || !liveSnapshot) {
+      return "Load a deployed TwoSidedMarket address on chain 97 first.";
+    }
+    return null;
+  }, [mode, liveFheSdkLoaded, wallet, marketAddressInput, liveSnapshot]);
 
   const pushLog = (entry: string) => {
     setActionLog((prev) => [`[${new Date().toISOString().slice(11, 19)} UTC] ${entry}`, ...prev].slice(0, 8));
+  };
+
+  const requireChain97Wallet = (): WalletSession | null => {
+    if (!wallet) {
+      onConnectWallet();
+      pushLog("Wallet not connected — prompted EIP-1193 connection.");
+      return null;
+    }
+    if (!wallet.isTestnet97) {
+      onSwitchTestnet();
+      pushLog(`Blocked tx on chain ${wallet.chainId} — switch to BSC Testnet (chain 97) required.`);
+      return null;
+    }
+    return wallet;
   };
 
   // Sync replay batch selection
@@ -174,9 +236,11 @@ export function TradingDesk({
       const snap = await readLiveMarketState(marketAddressInput);
       setLiveSnapshot(snap);
       setLiveStatusMsg(
-        `Connected to TwoSidedMarket ${shortenHash(snap.marketAddress, 8, 6)} · Batch #${snap.currentBatch} (${snap.state}).`
+        `Connected to TwoSidedMarket ${shortenHash(snap.marketAddress, 8, 6)} · Batch #${snap.currentBatch} (${snap.state}, K=${snap.prices.length}, ladderId=${shortenHash(snap.ladderId)}).`
       );
-      pushLog(`Loaded live chain 97 Batch #${snap.currentBatch} (${snap.state}, bids=${snap.bidCount}, asks=${snap.askCount}).`);
+      pushLog(
+        `Loaded live chain 97 Batch #${snap.currentBatch} (${snap.state}, K=${snap.prices.length}, bids=${snap.bidCount}, asks=${snap.askCount}).`
+      );
     } catch (err) {
       setLiveStatusMsg(
         err instanceof Error ? `RPC read failed: ${err.message}` : "Failed to read contract on chain 97."
@@ -184,53 +248,19 @@ export function TradingDesk({
     }
   };
 
-  // Submit encrypted order
+  // Submit order: Replay mode simulates deterministically; Testnet mode is strictly fail-closed until live FHE SDK is loaded (RT-04)
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isEncrypting) return;
 
-    setIsEncrypting(true);
-    setEncryptProgress(12);
-    setTicketNotice(
-      `Encrypting (euint64 q=${formatLots(parsedLots)}, euint8 L=${selectedLevel}) via ${wasmStatus.mode} WASM...`
-    );
-
-    const stepMs = wasmStatus.isolated ? 140 : 240;
-    for (const pct of [34, 61, 86, 100]) {
-      await new Promise((r) => window.setTimeout(r, stepMs));
-      setEncryptProgress(pct);
-    }
-
-    const mockHandle = `0x${Array.from({ length: 8 }, (_, i) =>
-      ((parsedLots + selectedLevel * 17 + activeBatchNumber * 31 + i * 13) % 256)
-        .toString(16)
-        .padStart(2, "0")
-    ).join("")}`;
-
-    if (mode === "testnet" && wallet && isAddress(marketAddressInput)) {
-      try {
-        const tx = buildSubmitOrderTx({
-          marketAddress: marketAddressInput as Address,
-          side,
-          ladderId,
-          maxBatchId: BigInt(activeBatchNumber + 1),
-          encryptedQuantity: `0x${mockHandle.slice(2).padEnd(64, "0")}` as Hex,
-          encryptedLimit: `0x${selectedLevel.toString(16).padStart(64, "0")}` as Hex,
-          inputProof: "0x" as Hex,
-        });
-        setTicketNotice(
-          `Prepared ${side === "buy" ? "submitBuy" : "submitSell"} calldata (${tx.data.slice(0, 18)}...) with 0.0001 BNB fee. Connect Zama relayer proof generator to broadcast on chain 97.`
-        );
-        pushLog(
-          `Encoded ${side === "buy" ? "submitBuy" : "submitSell"} for Batch #${activeBatchNumber} (ladderId=${shortenHash(ladderId)}).`
-        );
-      } catch (err) {
-        setTicketNotice(err instanceof Error ? err.message : "Failed to encode order transaction.");
-      }
-      setIsEncrypting(false);
+    if (mode === "testnet") {
+      setTicketNotice(
+        liveSubmitBlockReason ??
+          "Live FHE order submission requires a real browser @zama-fhe/sdk inputProof."
+      );
       return;
     }
 
+    // Deterministic Offline Replay Mode only
     const newId = (orders[0]?.id ?? 100) + 1;
     const record: LocalOrderRecord = {
       id: newId,
@@ -241,29 +271,59 @@ export function TradingDesk({
       limitPrice: selectedTick.price,
       escrowLabel:
         side === "buy"
-          ? `${formatLots(requiredEscrowQuote)} cUSDC`
+          ? formatRawUsdc(requiredEscrowQuoteRaw)
           : `${formatLots(parsedLots)} lots cWBNB`,
-      ciphertextHandle: shortenHash(mockHandle, 6, 4),
+      ciphertextHandle: `replay-order-${newId}`,
       claimed: false,
       decryptedFill: null,
       decryptedRefund: null,
       viewers: [],
-      mode,
+      mode: "replay",
     };
 
     setOrders((prev) => [record, ...prev]);
     setSelectedOrderId(newId);
     setTicketNotice(
-      `Order #${newId} routed into Batch #${activeBatchNumber} (${side === "buy" ? "submitBuy" : "submitSell"} · 0.0001 BNB fee · ciphertext handle ${record.ciphertextHandle}).`
+      `[Replay] Recorded local order #${newId} into Batch #${activeBatchNumber} (${side === "buy" ? "submitBuy" : "submitSell"} · 0.0001 BNB fee · no chain tx sent).`
     );
     pushLog(
-      `Submitted encrypted ${side.toUpperCase()} Order #${newId} into Batch #${activeBatchNumber} (q & L hidden on-chain).`
+      `[Replay] Added simulated ${side.toUpperCase()} Order #${newId} (${formatLots(parsedLots)} lots @ L${selectedLevel}) in Batch #${activeBatchNumber}.`
     );
-    setIsEncrypting(false);
   };
 
-  // Manual permissionless state-machine advancement (proving zero keeper dependency)
-  const handleManualAdvance = (action: "roll" | "clearStep" | "settle" | "abort") => {
+  // Manual permissionless state-machine advancement
+  const handleManualAdvance = async (action: "roll" | "clearStep" | "settle" | "abort") => {
+    if (mode === "testnet") {
+      const session = requireChain97Wallet();
+      if (!session) return;
+      if (!isAddress(marketAddressInput) || !liveSnapshot) {
+        pushLog("Load a deployed TwoSidedMarket on chain 97 before sending live transactions.");
+        return;
+      }
+      if (action === "settle") {
+        pushLog(
+          "settle() requires signed Zama KMS public-decryption cleartexts + proof from the relayer; use the autonomous keeper or relayer CLI."
+        );
+        return;
+      }
+      const marketAddr = marketAddressInput as Address;
+      const batchId = BigInt(liveSnapshot.currentBatch);
+      try {
+        const tx =
+          action === "roll"
+            ? buildRollTx(marketAddr)
+            : action === "clearStep"
+              ? buildClearStepTx(marketAddr, batchId)
+              : buildAbortTx(marketAddr, batchId);
+        const hash = await sendPreparedTransaction(session.address, tx);
+        pushLog(`[Chain 97] ${action}(${action === "roll" ? "" : batchId.toString()}) sent: ${shortenHash(hash)}.`);
+      } catch (err) {
+        pushLog(err instanceof Error ? `[Chain 97] ${action}() failed: ${err.message}` : `${action}() cancelled.`);
+      }
+      return;
+    }
+
+    // Deterministic Offline Replay Mode
     if (action === "roll") {
       setReplayState("OPEN");
       setReplayClearingStep(0);
@@ -310,8 +370,30 @@ export function TradingDesk({
     }
   };
 
-  // Claim & user-decrypt order fill/refund
-  const handleClaimAndDecrypt = (orderId: number) => {
+  // Claim & decrypt in Replay mode, or send real claim()/claimRefund() in Testnet mode (RT-04)
+  const handleClaimAndDecrypt = async (orderId: number, refundOnly = false) => {
+    if (mode === "testnet") {
+      const session = requireChain97Wallet();
+      if (!session) return;
+      if (!isAddress(marketAddressInput)) {
+        pushLog("Enter a deployed TwoSidedMarket address on chain 97 to call claim() / claimRefund().");
+        return;
+      }
+      try {
+        const marketAddr = marketAddressInput as Address;
+        const tx = refundOnly
+          ? buildClaimRefundTx(marketAddr, BigInt(orderId))
+          : buildClaimTx(marketAddr, [BigInt(orderId)]);
+        const hash = await sendPreparedTransaction(session.address, tx);
+        pushLog(
+          `[Chain 97] ${refundOnly ? `claimRefund(${orderId})` : `claim([${orderId}])`} sent: ${shortenHash(hash)}.`
+        );
+      } catch (err) {
+        pushLog(err instanceof Error ? `[Chain 97] claim failed: ${err.message}` : "Claim cancelled.");
+      }
+      return;
+    }
+
     setOrders((prev) =>
       prev.map((o) => {
         if (o.id !== orderId) return o;
@@ -330,7 +412,7 @@ export function TradingDesk({
         const fill = !eligible ? 0 : isMarginal ? Math.floor(o.lots * 0.72) : o.lots;
         const refundText =
           o.side === "buy"
-            ? `${formatLots(Math.max(0, o.lots * o.limitPrice - fill * batch.clearingPrice))} cUSDC`
+            ? formatRawUsdc(Math.max(0, o.lots * o.limitPrice - fill * batch.clearingPrice))
             : `${formatLots(o.lots - fill)} lots cWBNB`;
         return {
           ...o,
@@ -341,11 +423,11 @@ export function TradingDesk({
       })
     );
     pushLog(
-      `claim([${orderId}]) executed: 2 encrypted ERC-7984 transfers delivered (fill + refund). User-decrypted locally via owner ACL.`
+      `[Replay] claim([${orderId}]) simulated: 2 encrypted ERC-7984 transfers delivered (fill + refund).`
     );
   };
 
-  // Grant viewer access (calls `disclose(orderId, viewer)` on-chain)
+  // Grant viewer access (calls `disclose(orderId, viewer)` on-chain in Testnet mode with chainId=97 guard)
   const handleGrantViewerAccess = async () => {
     if (!isAddress(viewerInput)) {
       pushLog("Viewer address invalid — enter a checksummed 0x address.");
@@ -362,19 +444,25 @@ export function TradingDesk({
       return;
     }
 
-    if (mode === "testnet" && wallet && isAddress(marketAddressInput)) {
+    if (mode === "testnet") {
+      const session = requireChain97Wallet();
+      if (!session) return;
+      if (!isAddress(marketAddressInput)) {
+        pushLog("Enter a deployed TwoSidedMarket address on chain 97 first.");
+        return;
+      }
       try {
         const tx = buildGrantViewerAccessTx(
           marketAddressInput as Address,
-          BigInt(targetOrder.id),
+          BigInt(liveClaimOrderIdInput || "0"),
           viewerInput as Address
         );
-        const hash = await sendPreparedTransaction(wallet.address, tx);
-        pushLog(`disclose(${targetOrder.id}, ${shortenHash(viewerInput)}) sent: ${shortenHash(hash)}.`);
+        const hash = await sendPreparedTransaction(session.address, tx);
+        pushLog(`[Chain 97] disclose(${liveClaimOrderIdInput || "0"}, ${shortenHash(viewerInput)}) sent: ${shortenHash(hash)}.`);
       } catch (err) {
-        pushLog(err instanceof Error ? `disclose() failed: ${err.message}` : "disclose() cancelled.");
-        return;
+        pushLog(err instanceof Error ? `[Chain 97] disclose() failed: ${err.message}` : "disclose() cancelled.");
       }
+      return;
     }
 
     setOrders((prev) =>
@@ -383,55 +471,51 @@ export function TradingDesk({
       )
     );
     pushLog(
-      `grantViewerAccess -> disclose(${targetOrder.id}, ${shortenHash(viewerInput)}) synced persistent FHE ACL (inputs + outputs).`
+      `[Replay] grantViewerAccess -> disclose(${targetOrder.id}, ${shortenHash(viewerInput)}) synced owner/viewer ACL.`
     );
   };
 
-  // Funding helpers
+  // Funding helpers — unified Whole USDC -> 10^6 raw cUSDC conversion in BOTH modes (RT-09)
   const handleMintAndWrapUsdc = async () => {
-    const amountNum = Math.max(100, Math.round(Number(usdcMintAmount) || 50_000));
+    const wholeUsdc = Math.max(1, Math.round(Number(usdcWholeAmount) || 50));
+    const rawMicroUsdc = wholeUsdc * 1_000_000;
     if (mode === "testnet") {
-      if (!wallet) {
-        onConnectWallet();
-        return;
-      }
-      const rawAmount = BigInt(amountNum) * 1_000_000n;
+      const session = requireChain97Wallet();
+      if (!session) return;
       const txs = buildFundingHelperTxs({
-        recipient: wallet.address,
-        usdcAmountRaw: rawAmount,
+        recipient: session.address,
+        usdcAmountRaw: BigInt(rawMicroUsdc),
         cwBnbAddress: (isAddress(cwBnbAddressInput)
           ? cwBnbAddressInput
           : CHAIN_97_ADDRESSES.WBNB) as Address,
         nativeBnbWei: parseEther("0.1"),
       });
       try {
-        setFundingLog("Step 1/3: Sending USDCMock.mint() on BSC Testnet...");
-        await sendPreparedTransaction(wallet.address, txs.mintUsdc);
+        setFundingLog(`Step 1/3: Sending USDCMock.mint(${wholeUsdc} USDC = ${formatLots(rawMicroUsdc)} raw)...`);
+        await sendPreparedTransaction(session.address, txs.mintUsdc);
         setFundingLog("Step 2/3: Approving cUSDCMock wrapper...");
-        await sendPreparedTransaction(wallet.address, txs.approveUsdc);
+        await sendPreparedTransaction(session.address, txs.approveUsdc);
         setFundingLog("Step 3/3: Wrapping into confidential cUSDCMock...");
-        const wrapHash = await sendPreparedTransaction(wallet.address, txs.wrapUsdc);
-        setFundingLog(`Shielded ${formatLots(amountNum)} cUSDCMock (${shortenHash(wrapHash)}).`);
+        const wrapHash = await sendPreparedTransaction(session.address, txs.wrapUsdc);
+        setFundingLog(`Shielded ${formatRawUsdc(rawMicroUsdc)} (${shortenHash(wrapHash)}).`);
       } catch (err) {
         setFundingLog(err instanceof Error ? err.message : "Testnet mint/wrap cancelled.");
       }
       return;
     }
-    setWrappedUsdcBalance((b) => b + amountNum);
+    setWrappedUsdcRawBalance((b) => b + rawMicroUsdc);
     setFundingLog(
-      `Replay balance credited: +${formatLots(amountNum)} cUSDCMock (USDCMock.mint -> approve -> cUSDCMock.wrap).`
+      `[Replay] Shielded +${formatRawUsdc(rawMicroUsdc)} (USDCMock.mint -> approve -> cUSDCMock.wrap).`
     );
-    pushLog(`Shielded round-number ${formatLots(amountNum)} cUSDCMock before batch close.`);
+    pushLog(`[Replay] Shielded round-number ${formatRawUsdc(rawMicroUsdc)} before batch close.`);
   };
 
   const handleDepositAndWrapBnb = async () => {
     const bnbVal = Math.max(0.01, Number(tbnbWrapAmount) || 0.1);
     const lotsAdded = Math.round(bnbVal / PROTOCOL_CONSTANTS.LOT_SIZE_BNB);
     if (mode === "testnet") {
-      if (!wallet) {
-        onConnectWallet();
-        return;
-      }
+      const session = requireChain97Wallet();
+      if (!session) return;
       if (!isAddress(cwBnbAddressInput)) {
         setFundingLog("Paste the deployed ConfidentialWBNB address first to call depositAndWrap(to).");
         return;
@@ -440,13 +524,13 @@ export function TradingDesk({
         const wei = parseEther(bnbVal.toFixed(6));
         const alignedWei = wei - (wei % PROTOCOL_CONSTANTS.CWBNB_RATE);
         const txs = buildFundingHelperTxs({
-          recipient: wallet.address,
+          recipient: session.address,
           usdcAmountRaw: 0n,
           cwBnbAddress: cwBnbAddressInput as Address,
           nativeBnbWei: alignedWei,
         });
-        const hash = await sendPreparedTransaction(wallet.address, txs.depositAndWrapBnb);
-        setFundingLog(`depositAndWrap(${bnbVal} tBNB) confirmed: ${shortenHash(hash)}.`);
+        const hash = await sendPreparedTransaction(session.address, txs.depositAndWrapBnb);
+        setFundingLog(`depositAndWrap(${bnbVal} tBNB = ${formatLots(lotsAdded)} lots) confirmed: ${shortenHash(hash)}.`);
       } catch (err) {
         setFundingLog(err instanceof Error ? err.message : "depositAndWrap cancelled.");
       }
@@ -454,9 +538,44 @@ export function TradingDesk({
     }
     setWrappedBnbLots((l) => l + lotsAdded);
     setFundingLog(
-      `Replay balance credited: +${formatLots(lotsAdded)} lots cWBNB via single-tx depositAndWrap(${bnbVal} tBNB).`
+      `[Replay] Credited +${formatLots(lotsAdded)} lots cWBNB via single-tx depositAndWrap(${bnbVal} tBNB).`
     );
-    pushLog(`Wrapped ${bnbVal} tBNB -> ${formatLots(lotsAdded)} lots cWBNB in one transaction.`);
+    pushLog(`[Replay] Wrapped ${bnbVal} tBNB -> ${formatLots(lotsAdded)} lots cWBNB in one transaction.`);
+  };
+
+  // RT-04: Explicit setOperator() approval step for cUSDCMock and cWBNB
+  const handleApproveOperators = async () => {
+    if (mode === "replay") {
+      setFundingLog("[Replay] Simulated setOperator(market, now + 30d) for both cUSDCMock and cWBNB.");
+      pushLog("[Replay] ERC-7984 operator allowance granted for cUSDCMock and cWBNB.");
+      return;
+    }
+    const session = requireChain97Wallet();
+    if (!session) return;
+    if (!isAddress(marketAddressInput) || !isAddress(cwBnbAddressInput)) {
+      setFundingLog("Enter both TwoSidedMarket and ConfidentialWBNB addresses on chain 97 to call setOperator().");
+      return;
+    }
+    const txs = buildFundingHelperTxs({
+      recipient: session.address,
+      usdcAmountRaw: 0n,
+      cwBnbAddress: cwBnbAddressInput as Address,
+      nativeBnbWei: 0n,
+      marketAddress: marketAddressInput as Address,
+    });
+    try {
+      setFundingLog("Step 1/2: Authorizing TwoSidedMarket as operator on cUSDCMock...");
+      if (txs.approveOperatorQuote) {
+        await sendPreparedTransaction(session.address, txs.approveOperatorQuote);
+      }
+      setFundingLog("Step 2/2: Authorizing TwoSidedMarket as operator on cWBNB...");
+      if (txs.approveOperatorBase) {
+        const h2 = await sendPreparedTransaction(session.address, txs.approveOperatorBase);
+        setFundingLog(`Operator approvals confirmed on cUSDCMock & cWBNB (${shortenHash(h2)}).`);
+      }
+    } catch (err) {
+      setFundingLog(err instanceof Error ? err.message : "setOperator() cancelled.");
+    }
   };
 
   return (
@@ -469,7 +588,7 @@ export function TradingDesk({
           </span>
           <p className="banner-copy">
             {mode === "replay"
-              ? "Replaying the exact 24 consecutive two-sided FHE batches verified in ContinuousBatchesTest (53,895 lots, 0 dust). Switch to BSC Testnet (Chain 97) to connect a live TwoSidedMarket deployment."
+              ? "Offline deterministic replay of the 24 consecutive two-sided FHE batches verified in ContinuousBatchesTest (53,895 lots, 35,830,347 raw cUSDC = $35.83, 0 dust). Switch to BSC Testnet (Chain 97) to inspect or interact with live chain 97 contracts."
               : liveStatusMsg}
           </p>
         </div>
@@ -517,6 +636,7 @@ export function TradingDesk({
             <span>USDCMock: {shortenHash(CHAIN_97_ADDRESSES.USDCMock, 8, 6)}</span>
             <span>WBNB: {shortenHash(CHAIN_97_ADDRESSES.WBNB, 8, 6)}</span>
             <span>HCULimit: 20M tx / 5M depth</span>
+            <span>Chain Guard: Chain 97 Only</span>
           </div>
         </section>
       )}
@@ -535,7 +655,11 @@ export function TradingDesk({
             <div>
               <div className="muted-label">Window Countdown</div>
               <div className="metric-lg mono">
-                {activeState === "OPEN" ? `${secondsLeft}s / 60s` : "Window Closed"}
+                {mode === "testnet" && liveSnapshot
+                  ? `closeAt ${liveSnapshot.closeAt}`
+                  : activeState === "OPEN"
+                    ? `${secondsLeft}s / 60s`
+                    : "Window Closed"}
               </div>
             </div>
             <div>
@@ -565,7 +689,8 @@ export function TradingDesk({
               >
                 {RECORDED_24_BATCHES.map((b, idx) => (
                   <option key={b.batch} value={idx}>
-                    #{b.batch} · {b.scenario} ({b.status === "SETTLED" ? `p*=$${b.clearingPrice}, T=${b.volumeLots}` : "REFUNDED"})
+                    #{b.batch} · {b.scenario} (
+                    {b.status === "SETTLED" ? `p*=$${b.clearingPrice}, T=${b.volumeLots}` : "REFUNDED"})
                   </option>
                 ))}
               </select>
@@ -573,7 +698,6 @@ export function TradingDesk({
           )}
         </div>
 
-        {/* 5-Stage State Machine + 6-Step Clearing Sub-Bar */}
         <div className="lifecycle-track" aria-label="Batch state machine">
           {(["OPEN", "CLEARING", "DECRYPTING", "SETTLED", "REFUNDING"] as const).map((st) => {
             const isActive = activeState === st;
@@ -582,10 +706,11 @@ export function TradingDesk({
                 <span className="mono">{st}</span>
                 <span className="stage-sub">
                   {st === "OPEN" && "60s encrypted admission"}
-                  {st === "CLEARING" && `Step ${Math.min(replayClearingStep, 6)}/6 <= 15M HCU`}
+                  {st === "CLEARING" &&
+                    `Step ${mode === "testnet" && liveSnapshot ? liveSnapshot.phase : Math.min(replayClearingStep, 6)}/6 <= 15M HCU`}
                   {st === "DECRYPTING" && "6 public handles -> KMS"}
                   {st === "SETTLED" && "Uniform p*, exact 0 dust"}
-                  {st === "REFUNDING" && "T=0 / <3 quorum / 1h abort"}
+                  {st === "REFUNDING" && "T=0 / <3 fast-cancel / 1h abort"}
                 </span>
               </div>
             );
@@ -594,13 +719,11 @@ export function TradingDesk({
 
         <div className="clearing-steps-row" aria-label="Six-step clearing pipeline">
           {CLEARING_PHASES.map((p) => {
-            const done = replayClearingStep > p.step || activeState === "SETTLED" || activeState === "DECRYPTING";
-            const current = activeState === "CLEARING" && replayClearingStep === p.step;
+            const curPhase = mode === "testnet" && liveSnapshot ? liveSnapshot.phase : replayClearingStep;
+            const done = curPhase > p.step || activeState === "SETTLED" || activeState === "DECRYPTING";
+            const current = activeState === "CLEARING" && curPhase === p.step;
             return (
-              <div
-                key={p.step}
-                className={`clear-chip ${done ? "done" : ""} ${current ? "current" : ""}`}
-              >
+              <div key={p.step} className={`clear-chip ${done ? "done" : ""} ${current ? "current" : ""}`}>
                 <span className="mono">{p.label}</span>
                 <span className="chip-hcu mono">{p.hcu}</span>
               </div>
@@ -611,22 +734,29 @@ export function TradingDesk({
 
       {/* Main 3-Column Trading Workspace */}
       <div className="desk-grid">
-        {/* Column 1: 32-Level Price Ladder */}
+        {/* Column 1: Price Ladder */}
         <section className="panel ladder-panel" aria-label="32-level confidential price ladder">
           <div className="panel-head">
-            <h2>32-Level Price Ladder</h2>
-            <span className="mono muted-inline">0.5% tick · click level to set limit</span>
+            <h2>{ladderTicks.length}-Level Price Ladder</h2>
+            <span className="mono muted-inline">
+              {isLiveSnapshotActive ? "On-chain prices(batch)" : "0.5% tick · click level to set limit"}
+            </span>
           </div>
           <div className="ladder-summary-row mono">
-            <span>Floor: {formatUsdPrice(ladderTicks[0].price)} (L0)</span>
-            <span>Center: {formatUsdPrice(centerPrice)} (L16)</span>
-            <span>Cap: {formatUsdPrice(ladderTicks[ladderTicks.length - 1].price)} (L31)</span>
+            <span>Floor: {formatUsdPrice(ladderTicks[0]?.price ?? centerPrice)} (L0)</span>
+            <span>Center: {formatUsdPrice(centerPrice)}</span>
+            <span>
+              Cap: {formatUsdPrice(ladderTicks[ladderTicks.length - 1]?.price ?? centerPrice)} (L
+              {Math.max(0, ladderTicks.length - 1)})
+            </span>
           </div>
 
-          <div className="ladder-list" role="listbox" aria-label="Price levels 31 down to 0">
+          <div className="ladder-list" role="listbox" aria-label="Price levels descending">
             {[...ladderTicks].reverse().map((tick) => {
               const isSelected = tick.level === selectedLevel;
+              // RT-04: Never overlay recorded replay kStar onto a live Testnet ladder
               const isClearing =
+                mode === "replay" &&
                 activeState === "SETTLED" &&
                 recordedBatch.status === "SETTLED" &&
                 tick.level === recordedBatch.kStar;
@@ -661,13 +791,17 @@ export function TradingDesk({
           </div>
         </section>
 
-        {/* Column 2: Encrypted Order Ticket + Funding Helper */}
+        {/* Column 2: Confidential Order Ticket + Funding & Operator Approvals */}
         <div className="desk-middle-col">
           <section className="panel" aria-label="Encrypted order submission">
             <div className="panel-head">
               <h2>Confidential Order Ticket</h2>
               <span className="mono muted-inline">
-                {sdkWarmState === "ready" ? "TFHE keys warm" : "Warming keys..."}
+                {mode === "replay"
+                  ? "Offline Replay Mode"
+                  : liveFheSdkLoaded
+                    ? "Live FHE SDK Active"
+                    : "Fail-Closed · No Browser FHE SDK"}
               </span>
             </div>
 
@@ -692,8 +826,8 @@ export function TradingDesk({
               </div>
 
               <div className="route-preview mono">
-                Routes automatically into <strong>Batch #{activeBatchNumber}</strong>
-                {activeState === "OPEN" ? ` (${secondsLeft}s left in window)` : " (auto-rolls next batch)"}
+                {mode === "replay" ? "[Replay] " : "[Chain 97] "}Routes into{" "}
+                <strong>Batch #{activeBatchNumber}</strong> · ladderId {shortenHash(ladderId, 8, 4)}
               </div>
 
               <div className="form-row">
@@ -732,7 +866,8 @@ export function TradingDesk({
                 >
                   {ladderTicks.map((t) => (
                     <option key={t.level} value={t.level}>
-                      L{String(t.level).padStart(2, "0")} — {formatUsdPrice(t.price)} ({t.offsetBps >= 0 ? "+" : ""}
+                      L{String(t.level).padStart(2, "0")} — {formatUsdPrice(t.price)} (
+                      {t.offsetBps >= 0 ? "+" : ""}
                       {t.offsetBps} bps)
                     </option>
                   ))}
@@ -748,7 +883,7 @@ export function TradingDesk({
                   <span>Encrypted Escrow (need)</span>
                   <span>
                     {side === "buy"
-                      ? `${formatLots(requiredEscrowQuote)} raw cUSDC`
+                      ? formatRawUsdc(requiredEscrowQuoteRaw)
                       : `${formatLots(parsedLots)} lots cWBNB`}
                   </span>
                 </div>
@@ -757,33 +892,29 @@ export function TradingDesk({
                   <span>0.0001 BNB (1e14 wei)</span>
                 </div>
                 <div>
-                  <span>Client Encryption Estimate</span>
-                  <span>{wasmStatus.estimatedEncryptSec} ({wasmStatus.mode})</span>
+                  <span>WASM Threading Environment</span>
+                  <span>
+                    {wasmStatus.estimatedEncryptSec} ({wasmStatus.mode})
+                  </span>
                 </div>
               </div>
 
-              {(isEncrypting || encryptProgress > 0) && (
-                <div className="progress-box" aria-live="polite">
-                  <div className="progress-header mono">
-                    <span>TFHE Input Proof (euint64 q, euint8 L)</span>
-                    <span>{encryptProgress}%</span>
-                  </div>
-                  <div className="progress-track">
-                    <div className="progress-fill" style={{ width: `${encryptProgress}%` }} />
-                  </div>
-                </div>
+              {liveSubmitBlockReason && (
+                <p className="inline-feedback" role="status">
+                  {liveSubmitBlockReason}
+                </p>
               )}
 
               <button
                 type="submit"
-                disabled={isEncrypting}
+                disabled={Boolean(liveSubmitBlockReason)}
                 className={`btn btn-block ${side === "buy" ? "btn-bid" : "btn-ask"}`}
               >
-                {isEncrypting
-                  ? "Encrypting Ciphertext..."
+                {mode === "testnet"
+                  ? "Live Submit Disabled (Requires Browser @zama-fhe/sdk)"
                   : side === "buy"
-                    ? `Encrypt & Submit Buy (${formatUsdPrice(selectedTick.price)})`
-                    : `Encrypt & Submit Sell (${formatUsdPrice(selectedTick.price)})`}
+                    ? `Simulate Replay Buy (${formatUsdPrice(selectedTick.price)})`
+                    : `Simulate Replay Sell (${formatUsdPrice(selectedTick.price)})`}
               </button>
 
               {ticketNotice && (
@@ -794,32 +925,32 @@ export function TradingDesk({
             </form>
           </section>
 
-          {/* Testnet Funding & Shielding Helper */}
+          {/* Testnet Funding, Wrapping & Operator Approvals */}
           <section className="panel" aria-label="Testnet funding and confidential wrapping">
             <div className="panel-head">
-              <h2>Testnet Funding &amp; Shielding</h2>
+              <h2>Testnet Funding, Shielding &amp; Operator</h2>
               <span className="mono muted-inline">ERC-7984 Wrapper</span>
             </div>
             <p className="privacy-tip">
-              Privacy note: ERC-20 wrap amounts are public on-chain. Shield round numbers well before the batch window so observers cannot deduce your exact order budget.
+              Privacy note: ERC-20 wrap amounts are public on-chain. Shield round numbers well before the batch window, then call <code>setOperator()</code> on both wrappers so <code>TwoSidedMarket</code> can escrow orders.
             </p>
             <div className="balance-strip mono">
-              <span>Shielded Quote: {formatLots(wrappedUsdcBalance)} cUSDC</span>
+              <span>Shielded Quote: {formatRawUsdc(wrappedUsdcRawBalance)}</span>
               <span>Shielded Base: {formatLots(wrappedBnbLots)} lots cWBNB</span>
             </div>
 
             <div className="funding-grid">
               <div className="funding-box">
-                <label htmlFor="mint-usdc-input">Mint USDCMock &rarr; Wrap cUSDCMock</label>
+                <label htmlFor="mint-usdc-input">Mint Whole USDC &rarr; Wrap cUSDCMock (1 USDC = 1,000,000 raw)</label>
                 <div className="input-action-row">
                   <input
                     id="mint-usdc-input"
                     type="number"
-                    min={1000}
-                    step={1000}
+                    min={1}
+                    step={10}
                     className="input mono"
-                    value={usdcMintAmount}
-                    onChange={(e) => setUsdcMintAmount(e.target.value)}
+                    value={usdcWholeAmount}
+                    onChange={(e) => setUsdcWholeAmount(e.target.value)}
                   />
                   <button type="button" className="btn btn-secondary" onClick={handleMintAndWrapUsdc}>
                     Mint &amp; Wrap
@@ -828,7 +959,7 @@ export function TradingDesk({
               </div>
 
               <div className="funding-box">
-                <label htmlFor="wrap-bnb-input">tBNB &rarr; depositAndWrap() cWBNB</label>
+                <label htmlFor="wrap-bnb-input">tBNB &rarr; depositAndWrap() cWBNB (10^12 wei = 1 lot)</label>
                 <div className="input-action-row">
                   <input
                     id="wrap-bnb-input"
@@ -845,6 +976,13 @@ export function TradingDesk({
                 </div>
               </div>
             </div>
+
+            <div style={{ marginTop: "0.75rem" }}>
+              <button type="button" className="btn btn-secondary btn-block" onClick={handleApproveOperators}>
+                Approve Market Operator (setOperator on cUSDCMock + cWBNB)
+              </button>
+            </div>
+
             {fundingLog && (
               <p className="inline-feedback mono" role="status">
                 {fundingLog}
@@ -853,66 +991,101 @@ export function TradingDesk({
           </section>
         </div>
 
-        {/* Column 3: Positions, Claim, Viewer ACL & Permissionless Advance */}
+        {/* Column 3: Receipts, Claim, Viewer ACL & Permissionless Advance */}
         <div className="desk-right-col">
           <section className="panel" aria-label="Order receipts, decryption, and viewer access">
             <div className="panel-head">
               <h2>Receipts, Claim &amp; Viewer ACL</h2>
-              <span className="mono muted-inline">Owner Decryption</span>
+              <span className="mono muted-inline">
+                {mode === "replay" ? "Replay Simulation" : "Chain 97 Calls"}
+              </span>
             </div>
 
-            <div className="receipts-list">
-              {orders.map((ord) => (
-                <article
-                  key={ord.id}
-                  className={ord.id === selectedOrderId ? "receipt-card selected" : "receipt-card"}
-                  onClick={() => setSelectedOrderId(ord.id)}
-                >
-                  <div className="receipt-top mono">
-                    <span>
-                      Order #{ord.id} · Batch #{ord.batch} ·{" "}
-                      <strong className={ord.side === "buy" ? "text-bid" : "text-ask"}>
-                        {ord.side.toUpperCase()}
-                      </strong>
-                    </span>
-                    <span className="muted-inline">Handle {ord.ciphertextHandle}</span>
-                  </div>
-                  <div className="receipt-meta mono">
-                    <span>Size: {formatLots(ord.lots)} lots @ L{ord.limitLevel} ({formatUsdPrice(ord.limitPrice)})</span>
-                    <span>Escrow: {ord.escrowLabel}</span>
-                  </div>
-
-                  {ord.claimed ? (
-                    <div className="decrypted-box mono">
-                      <span>Decrypted Fill: {formatLots(ord.decryptedFill ?? 0)} lots</span>
-                      <span>Decrypted Refund: {ord.decryptedRefund}</span>
+            {mode === "testnet" ? (
+              <div className="viewer-grant-box" style={{ marginTop: 0 }}>
+                <label htmlFor="live-order-id">On-Chain Order ID (Chain 97)</label>
+                <div className="input-action-row">
+                  <input
+                    id="live-order-id"
+                    type="number"
+                    min={0}
+                    className="input mono"
+                    value={liveClaimOrderIdInput}
+                    onChange={(e) => setLiveClaimOrderIdInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => handleClaimAndDecrypt(Number(liveClaimOrderIdInput || "0"), false)}
+                  >
+                    claim([id])
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => handleClaimAndDecrypt(Number(liveClaimOrderIdInput || "0"), true)}
+                  >
+                    claimRefund(id)
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="receipts-list">
+                {orders.map((ord) => (
+                  <article
+                    key={ord.id}
+                    className={ord.id === selectedOrderId ? "receipt-card selected" : "receipt-card"}
+                    onClick={() => setSelectedOrderId(ord.id)}
+                  >
+                    <div className="receipt-top mono">
+                      <span>
+                        Order #{ord.id} · Batch #{ord.batch} ·{" "}
+                        <strong className={ord.side === "buy" ? "text-bid" : "text-ask"}>
+                          {ord.side.toUpperCase()}
+                        </strong>
+                      </span>
+                      <span className="muted-inline">{ord.ciphertextHandle}</span>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        handleClaimAndDecrypt(ord.id);
-                      }}
-                    >
-                      Claim &amp; User-Decrypt Fill/Refund
-                    </button>
-                  )}
-
-                  {ord.viewers.length > 0 && (
-                    <div className="viewer-tags mono">
-                      Viewers ({ord.viewers.length}/3):{" "}
-                      {ord.viewers.map((v) => shortenHash(v, 6, 4)).join(", ")}
+                    <div className="receipt-meta mono">
+                      <span>
+                        Size: {formatLots(ord.lots)} lots @ L{ord.limitLevel} ({formatUsdPrice(ord.limitPrice)})
+                      </span>
+                      <span>Escrow: {ord.escrowLabel}</span>
                     </div>
-                  )}
-                </article>
-              ))}
-            </div>
+
+                    {ord.claimed ? (
+                      <div className="decrypted-box mono">
+                        <span>Replay Fill: {formatLots(ord.decryptedFill ?? 0)} lots</span>
+                        <span>Replay Refund: {ord.decryptedRefund}</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          handleClaimAndDecrypt(ord.id);
+                        }}
+                      >
+                        Simulate Replay Claim
+                      </button>
+                    )}
+
+                    {ord.viewers.length > 0 && (
+                      <div className="viewer-tags mono">
+                        Viewers ({ord.viewers.length}/3):{" "}
+                        {ord.viewers.map((v) => shortenHash(v, 6, 4)).join(", ")}
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
 
             <div className="viewer-grant-box">
               <label htmlFor="viewer-addr">
-                Grant Authorized Viewer (Order #{selectedOrderId} · calls <code>disclose(id, viewer)</code>)
+                Grant Authorized Viewer (Order #{mode === "testnet" ? liveClaimOrderIdInput || "0" : selectedOrderId} · calls{" "}
+                <code>disclose(id, viewer)</code>)
               </label>
               <div className="input-action-row">
                 <input
@@ -928,7 +1101,8 @@ export function TradingDesk({
                 </button>
               </div>
               <p className="privacy-tip">
-                Unwrap guidance: split unwraps into separate round amounts across delayed blocks before calling <code>finalizeUnwrap()</code> so public ERC-20 withdrawals cannot be matched back to a single batch fill.
+                Unwrap guidance: split unwraps into separate round amounts across delayed blocks before calling{" "}
+                <code>finalizeUnwrap()</code> so public ERC-20 withdrawals cannot be matched back to a single batch fill.
               </p>
             </div>
           </section>
@@ -940,7 +1114,7 @@ export function TradingDesk({
               <span className="mono muted-inline">Zero Keeper Dependency</span>
             </div>
             <p className="panel-subcopy">
-              Anyone can advance the state machine directly if the autonomous keeper is offline. Keepers earn pull credits from the 0.0001 BNB fee; after 1 hour (`closeAt + 3600s`), anyone can call <code>abort()</code> for 100% principal return.
+              Anyone can advance the state machine directly if the autonomous keeper is offline. Sub-quorum batches fast-cancel in 1 call (0 HCU); after 1 hour (<code>closeAt + 3600s</code>), anyone can call <code>abort()</code> for 100% principal return.
             </p>
             <div className="advance-buttons">
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleManualAdvance("roll")}>
@@ -956,6 +1130,8 @@ export function TradingDesk({
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
+                disabled={mode === "testnet"}
+                title={mode === "testnet" ? "settle() requires signed Zama KMS public-decryption proof" : undefined}
                 onClick={() => handleManualAdvance("settle")}
               >
                 3. settle()

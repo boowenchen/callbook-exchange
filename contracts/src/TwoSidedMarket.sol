@@ -13,9 +13,18 @@ contract TwoSidedMarket is CallbookBook {
     uint8 public K;
     uint64 public initialCenter;
 
-    function initialize(address q, address b, uint8 levels, uint64 center, uint64 timeout) external nonReentrant {
+    /// @dev Lock the implementation contract against direct initialization (RT-11).
+    ///      EIP-1167 clones do not execute constructors and start with current == 0.
+    constructor() {
+        current = type(uint64).max;
+    }
+
+    function initialize(address q, address b, uint8 levels, uint64 center, uint64 timeout, uint64 minAnchor)
+        external
+        nonReentrant
+    {
         if (levels == 0 || levels > 32 || center == 0 || center > MAX_PRICE) revert InvalidConfig();
-        _initialize(q, b, timeout);
+        _initialize(q, b, timeout, minAnchor);
         K = levels;
         initialCenter = center;
         _next();

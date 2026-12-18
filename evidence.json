@@ -3,50 +3,50 @@
     "kind": "test",
     "chain": "local-fhevm",
     "ref": "contracts/test/ContinuousBatches.t.sol",
-    "what": "24 consecutive two-sided FHE batches (K=32, 19 settled + 5 cancelled): 53,895 lots and 35,830,347 raw cUSDC conserved with 0 dust and 0 market residue; documented in docs/CONTINUOUS-20-BATCHES.md",
-    "at": "2026-12-18T11:42:00Z"
+    "what": "24 consecutive two-sided FHE batches (K=32, 19 settled + 5 cancelled): 53,895 lots and 35,830,347 raw cUSDC ($35.83) conserved with 0 dust and 0 market residue; documented in docs/CONTINUOUS-20-BATCHES.md",
+    "at": "2026-12-18T13:12:42Z"
   },
   {
     "kind": "test",
     "chain": "local-fhevm",
     "ref": "contracts/test/Market.t.sol",
-    "what": "14/14 core market tests passed: K=32 init, ZamaMultiChainConfig (chain 97/56/31337), 6-order full-claim cap, 1-hour timeout abort (OPEN/CLEARING/DECRYPTING), viewer ACL positive/negative, shortfall retry, quorum masking",
-    "at": "2026-12-18T11:42:00Z"
+    "what": "17/17 core market & Gate-4 red-team regression tests passed: K=32 init, implementation lock (RT-11), ZamaMultiChainConfig (chain 97/56/31337), 6-order full-claim cap, 1-hour timeout abort, viewer ACL + escrow re-derivation (RT-10), minAnchorVolume anti-drift (RT-03), 0-HCU sub-quorum fast-cancel (RT-05)",
+    "at": "2026-12-18T13:12:42Z"
   },
   {
     "kind": "test",
     "chain": "local-fhevm",
     "ref": "contracts/test/Wrapper.t.sol",
     "what": "4/4 OZ ERC7984ERC20Wrapper (cWBNB) tests passed: 18->6 decimal scaling (rate=10^12), rounding, native depositAndWrap, unwrap/finalizeUnwrap round-trip, and silent zero-transfer ghost-bid prevention",
-    "at": "2026-12-18T11:42:00Z"
+    "at": "2026-12-18T13:12:42Z"
   },
   {
     "kind": "test",
     "chain": "local-fhevm",
     "ref": "contracts/test/Correct.t.sol",
     "what": "9/9 differential tests against plaintext brute-force oracle passed: 64 fuzz runs (K=8..32) + 112 deterministic seeds (K=8/16/32), 0 counterexamples",
-    "at": "2026-12-18T11:42:00Z"
+    "at": "2026-12-18T13:12:42Z"
   },
   {
     "kind": "test",
     "chain": "local-fhevm",
     "ref": "contracts/test/Invariant.t.sol",
     "what": "Stateful invariant suite I1-I13 passed: 24 runs x 14 depth = 336 calls, 0 reverts, 0 violations",
-    "at": "2026-12-18T11:42:00Z"
+    "at": "2026-12-18T13:12:42Z"
   },
   {
     "kind": "test",
     "chain": "local-fhevm",
     "ref": "contracts/test/Boundaries.t.sol",
     "what": "3/3 boundary tests passed: 1,024-order/side capacity ceiling, cross-batch proof replay rejection & solvency isolation, all-false/no-cross",
-    "at": "2026-12-18T11:42:00Z"
+    "at": "2026-12-18T13:12:42Z"
   },
   {
     "kind": "benchmark",
     "chain": "local-fhevm",
     "ref": "docs/HCU.md",
-    "what": "6/6 HcuTest suites passed: every production call <= 15,000,000 HCU and <= 4,000,000 depth (buy K=32 12.71M, sell K=32 10.17M, heaviest clear step 14.71M, rationed x2 14.11M, full x6 12.82M)",
-    "at": "2026-12-18T11:42:00Z"
+    "what": "6/6 HcuTest suites passed: every production call <= 15,000,000 HCU and <= 4,000,000 depth (buy K=32 12.87M, sell K=32 10.33M, heaviest clear step 14.71M, rationed x2 14.11M, full x6 12.82M, sub-quorum fast-cancel 0 HCU)",
+    "at": "2026-12-18T13:12:42Z"
   },
   {
     "kind": "test",
@@ -62,29 +62,35 @@
     "at": "2026-12-18T11:46:20Z"
   },
   {
+    "kind": "audit",
+    "ref": "docs/REDTEAM-REPORT.md",
+    "what": "Gate-3 blind adversarial red-team audit & Gate-4 remediation report: 0 Critical, 4 High (RT-01..RT-04), 5 Medium (RT-05..RT-09), 4 Low, 1 Info — all High/Medium findings resolved and covered by regression tests",
+    "at": "2026-12-18T13:13:00Z"
+  },
+  {
     "kind": "test",
     "chain": "bsc-testnet",
     "ref": "contracts/test/Fork.t.sol",
-    "what": "2/2 BSC Testnet (chain 97, block 149189711) fork tests passed against live Zama Core (ACL/Executor/KMS/HCULimit 20M/5M), cUSDCMock (0xbD87...9e78), USDCMock, and WBNB (0xae13...a7cd): K=32 admission + persistent ACL + 1h refund, and full two-sided settlement (700 lots @ p*=606, 424,200 quote, 0 residue)",
+    "what": "2/2 BSC Testnet (chain 97, block 149189711) fork tests passed against live Zama Core (ACL/Executor/KMS/HCULimit 20M/5M), cUSDCMock (0xbD87...9e78), USDCMock, and WBNB (0xae13...a7cd)",
     "at": "2026-12-18T12:05:24Z"
   },
   {
     "kind": "test",
     "chain": "bsc-testnet",
     "ref": "contracts/script/DeployExchange.s.sol",
-    "what": "BSC Testnet (chain 97) fork deployment dry-run succeeded (no broadcast): ConfidentialWBNB + MarketFactory(K=32, 3600s) + TwoSidedMarket(cWBNB/cUSDCMock), Protocol ID 10001, estimated gas 12,880,460",
+    "what": "BSC Testnet (chain 97) fork deployment dry-run succeeded (no broadcast): ConfidentialWBNB + MarketFactory(K=32, 3600s, minAnchorVolume=10,000) + TwoSidedMarket(cWBNB/cUSDCMock)",
     "at": "2026-12-18T11:56:26Z"
   },
   {
     "kind": "test",
     "ref": "keeper/test/keeper.test.ts",
-    "what": "5/5 TypeScript keeper state-machine tests + --sim dry-run passed: 6-step clearing, settle, <=6 full / <=2 rationed claim chunks, 1h timeout abort deadlock recovery, HCUBlockLimitExceeded deferral, RSS 98.9 MB (< 128 MB container cap)",
-    "at": "2026-12-18T11:41:06Z"
+    "what": "6/6 TypeScript keeper tests + --sim dry-run passed: 65-batch RT-01 abort survival, 0xad251174 RT-02 selector deferral, RT-05 empty-batch skip & fast-cancel, RT-06 bounded cache pruning (99.9 MB RSS < 128 MB), RT-07 claim chunk race fallback",
+    "at": "2026-12-18T13:06:31Z"
   },
   {
     "kind": "test",
     "ref": "apps/web/src/test/callbook.test.tsx",
-    "what": "13/13 Vitest frontend unit & UI tests + tsc --noEmit (0 errors) + Vite static production build (apps/web/dist/ with Cloudflare Pages COOP same-origin + COEP credentialless _headers) passed: 24-batch exact conservation (53,895 lots / 35,830,347 cUSDC, 0 dust), K=32 HCU <= 15M envelope, TwoSidedMarket._next() ladder parity, 3-venue Order-Watching Lab simulator, crossOriginIsolated single-thread fallback, Solidity ABI parity, visibility.json/evidence.json direct binding, zero external trackers",
-    "at": "2026-12-18T12:28:30Z"
+    "what": "17/17 web terminal tests + typecheck + Vite build passed: fail-closed live testnet guard & chainId=97 enforcement (RT-04), on-chain ladderId/prices preservation (RT-08), raw cUSDC unit formatting (RT-09), neutral FHE lab & visibility badges (RT-12)",
+    "at": "2026-12-18T13:10:46Z"
   }
 ]

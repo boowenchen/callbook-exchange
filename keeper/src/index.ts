@@ -2,8 +2,10 @@ import { ViemMarketAdapter } from "./client.js";
 import {
   BatchState,
   CallbookKeeper,
+  DEFAULT_MAX_SCAN_BACK_BATCHES,
   MAX_FULL_CLAIM_BATCH,
   MAX_RATIONED_CLAIM_BATCH,
+  type BatchCounts,
   type BatchInfo,
   type BatchResult,
   type DecryptionBundle,
@@ -13,7 +15,8 @@ import {
 
 /**
  * In-memory deterministic market simulator for dry-run verification (--sim) and unit tests.
- * Mirrors TwoSidedMarket's 6-step clearing, 1-hour timeout abort, and claim batch limits.
+ * Mirrors TwoSidedMarket's 6-step clearing, sub-quorum fast-cancel (RT-05), 1-hour timeout abort,
+ * and claim batch limits.
  */
 export class SimulatedMarketAdapter implements MarketAdapter {
   public now = 1_700_000_000n;
@@ -22,7 +25,9 @@ export class SimulatedMarketAdapter implements MarketAdapter {
   public credits = 0n;
   public withdrawnTotal = 0n;
   public failClearStepCount = 0;
+  public failClearStepError = "HCUBlockLimitExceeded: 0xad251174";
   public relayerDownBatches = new Set<bigint>();
+  public evictedBatches = new Set<bigint>();
   public readonly batches = new Map<bigint, BatchInfo>();
   public readonly results = new Map<bigint, BatchResult>();
   public readonly orders = new Map<bigint, OrderSummary[]>();
@@ -71,6 +76,10 @@ export class SimulatedMarketAdapter implements MarketAdapter {
     return `0x${this.txCounter.toString(16).padStart(64, "0")}`;
   }
 
+  evictBatchCache(batchId: bigint): void {
+    this.evictedBatches.add(batchId);
+  }
+
   async getNow(): Promise<bigint> {
     return this.now;
   }
@@ -81,6 +90,17 @@ export class SimulatedMarketAdapter implements MarketAdapter {
 
   async getDeadline(): Promise<bigint> {
     return this.deadline;
+  }
+
+  async getBatchCounts(batchId: bigint): Promise<BatchCounts> {
+    const list = this.orders.get(batchId) ?? [];
+    let bids = 0;
+    let asks = 0;
+    for (const o of list) {
+      if (o.buy) bids++;
+      else asks++;
+    }
+    return { bids, asks };
   }
 
   async getBatchInfo(batchId: bigint): Promise<BatchInfo> {
@@ -110,9 +130,11 @@ export class SimulatedMarketAdapter implements MarketAdapter {
     return this.credits;
   }
 
-  async publicDecrypt(_handles: `0x${string}`[]): Promise<DecryptionBundle> {
-    for (const [id, b] of this.batches.entries()) {
-      if (b.state === BatchState.DECRYPTING && this.relayerDownBatches.has(id)) {
+  async publicDecrypt(handles: `0x${string}`[]): Promise<DecryptionBundle> {
+    const first = handles[0];
+    if (first) {
+      const batchId = BigInt(first) / 10n;
+      if (this.relayerDownBatches.has(batchId)) {
         throw new Error("Relayer public-decrypt HTTP 503: temporarily unavailable");
       }
     }
@@ -130,7 +152,7 @@ export class SimulatedMarketAdapter implements MarketAdapter {
   async clearStep(batchId: bigint): Promise<string> {
     if (this.failClearStepCount > 0) {
       this.failClearStepCount -= 1;
-      throw new Error("HCUBlockLimitExceeded: defer to next block");
+      throw new Error(this.failClearStepError);
     }
     const b = this.batches.get(batchId)!;
     if (b.state === BatchState.OPEN) {
@@ -139,12 +161,18 @@ export class SimulatedMarketAdapter implements MarketAdapter {
         this.current += 1n;
         this.openBatch(this.current, batchId);
       }
+      // Mirror RT-05 zero-FHE sub-quorum fast-cancel
+      const counts = await this.getBatchCounts(batchId);
+      if (counts.bids < 3 || counts.asks < 3) {
+        b.state = BatchState.REFUNDING;
+        this.credits += 70_000_000_000_000n * BigInt(counts.bids + counts.asks);
+        return this.nextHash();
+      }
       b.state = BatchState.CLEARING;
     }
     if (b.state !== BatchState.CLEARING || this.now > b.closeAt + this.deadline) {
       throw new Error("WrongState");
     }
-    // 6-step K=32 clearing: phase 0, 1, 2, 3(cursor=16), 3(cursor=0 -> 4), 4(-> DECRYPTING)
     if (b.phase === 3 && b.cursor === 0) {
       b.cursor = 16;
     } else if (b.phase === 3 && b.cursor === 16) {
@@ -194,6 +222,8 @@ export class SimulatedMarketAdapter implements MarketAdapter {
     if (orderIds.length === 0 || orderIds.length > MAX_FULL_CLAIM_BATCH) {
       throw new Error("InvalidOrder: exceeds MAX_FULL_CLAIM_BATCH (6)");
     }
+    // Validate atomically before mutating, mirroring EVM revert semantics
+    const foundList: OrderSummary[] = [];
     for (const id of orderIds) {
       let found: OrderSummary | undefined;
       for (const list of this.orders.values()) {
@@ -208,6 +238,9 @@ export class SimulatedMarketAdapter implements MarketAdapter {
       if (orderIds.length > MAX_RATIONED_CLAIM_BATCH && rationed) {
         throw new Error("InvalidOrder: exceeds MAX_RATIONED_CLAIM_BATCH (2)");
       }
+      foundList.push(found);
+    }
+    for (const found of foundList) {
       found.claimed = true;
     }
     this.credits += 30_000_000_000_000n * BigInt(orderIds.length);
@@ -238,13 +271,12 @@ export class SimulatedMarketAdapter implements MarketAdapter {
 
 async function runSimulation(): Promise<void> {
   const sim = new SimulatedMarketAdapter();
-  sim.addOrders(1n, 4, 8); // 4 rationed buyers (chunks 2+2), 8 full sellers (chunks 6+2)
+  sim.addOrders(1n, 4, 8);
   const keeper = new CallbookKeeper(sim, {
     withdrawThresholdWei: 100_000_000_000_000n,
-    maxScanBackBatches: 16n,
+    maxScanBackBatches: DEFAULT_MAX_SCAN_BACK_BATCHES,
   });
 
-  // Advance past closeAt and run 10 ticks to settle & claim batch 1
   sim.now += 61n;
   let totalActions = 0;
   for (let i = 0; i < 10; i++) {
@@ -266,6 +298,9 @@ async function runLive(): Promise<void> {
   const chainId = Number(process.env.CHAIN_ID ?? "97");
   const pollMs = Number(process.env.POLL_INTERVAL_MS ?? "3000");
   const withdrawThresholdWei = BigInt(process.env.WITHDRAW_THRESHOLD_WEI ?? "1000000000000000");
+  const maxScanBackBatches = BigInt(
+    process.env.MAX_SCAN_BACK_BATCHES ?? DEFAULT_MAX_SCAN_BACK_BATCHES.toString(),
+  );
 
   if (!rpcUrl || !marketAddress || !privateKey) {
     throw new Error("Missing required env vars: RPC_URL, MARKET_ADDRESS, PRIVATE_KEY (or pass --sim)");
@@ -281,7 +316,7 @@ async function runLive(): Promise<void> {
   });
   const keeper = new CallbookKeeper(adapter, {
     withdrawThresholdWei,
-    maxScanBackBatches: 32n,
+    maxScanBackBatches,
   });
 
   let stopping = false;
@@ -297,7 +332,14 @@ async function runLive(): Promise<void> {
     try {
       const actions = await keeper.tick();
       for (const a of actions) {
-        console.log(JSON.stringify({ ts: new Date().toISOString(), ...a, batchId: a.batchId?.toString(), orderIds: a.orderIds?.map(String) }));
+        console.log(
+          JSON.stringify({
+            ts: new Date().toISOString(),
+            ...a,
+            batchId: a.batchId?.toString(),
+            orderIds: a.orderIds?.map(String),
+          }),
+        );
       }
     } catch (err) {
       console.error("[keeper] tick error:", err instanceof Error ? err.message : String(err));

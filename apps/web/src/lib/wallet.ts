@@ -197,12 +197,61 @@ export function buildSubmitOrderTx(params: {
   };
 }
 
+export function buildSetOperatorTx(tokenAddress: Address, marketAddress: Address, untilSec: number) {
+  return {
+    to: tokenAddress,
+    data: encodeFunctionData({
+      abi: CONFIDENTIAL_WBNB_ABI,
+      functionName: "setOperator",
+      args: [marketAddress, untilSec],
+    }),
+  };
+}
+
+export function buildRollTx(marketAddress: Address) {
+  return {
+    to: marketAddress,
+    data: encodeFunctionData({ abi: TWO_SIDED_MARKET_ABI, functionName: "roll" }),
+  };
+}
+
+export function buildClearStepTx(marketAddress: Address, batchId: bigint) {
+  return {
+    to: marketAddress,
+    data: encodeFunctionData({ abi: TWO_SIDED_MARKET_ABI, functionName: "clearStep", args: [batchId] }),
+  };
+}
+
+export function buildAbortTx(marketAddress: Address, batchId: bigint) {
+  return {
+    to: marketAddress,
+    data: encodeFunctionData({ abi: TWO_SIDED_MARKET_ABI, functionName: "abort", args: [batchId] }),
+  };
+}
+
+export function buildClaimTx(marketAddress: Address, orderIds: bigint[]) {
+  return {
+    to: marketAddress,
+    data: encodeFunctionData({ abi: TWO_SIDED_MARKET_ABI, functionName: "claim", args: [orderIds] }),
+  };
+}
+
+export function buildClaimRefundTx(marketAddress: Address, orderId: bigint) {
+  return {
+    to: marketAddress,
+    data: encodeFunctionData({ abi: TWO_SIDED_MARKET_ABI, functionName: "claimRefund", args: [orderId] }),
+  };
+}
+
 export function buildFundingHelperTxs(params: {
   recipient: Address;
   usdcAmountRaw: bigint;
   cwBnbAddress: Address;
   nativeBnbWei: bigint;
+  marketAddress?: Address;
+  operatorUntilSec?: number;
 }) {
+  const until = params.operatorUntilSec ?? Math.floor(Date.now() / 1000) + 30 * 86_400;
   return {
     mintUsdc: {
       to: CHAIN_97_ADDRESSES.USDCMock as Address,
@@ -237,15 +286,31 @@ export function buildFundingHelperTxs(params: {
         args: [params.recipient],
       }),
     },
+    approveOperatorQuote: params.marketAddress
+      ? buildSetOperatorTx(CHAIN_97_ADDRESSES.cUSDCMock as Address, params.marketAddress, until)
+      : null,
+    approveOperatorBase: params.marketAddress
+      ? buildSetOperatorTx(params.cwBnbAddress, params.marketAddress, until)
+      : null,
   };
 }
 
+/**
+ * Enforces chainId === 97 (BSC Testnet) immediately before every eth_sendTransaction (RT-04).
+ */
 export async function sendPreparedTransaction(
   account: Address,
   tx: { to: Address; data: Hex; value?: bigint }
 ): Promise<Hex> {
   if (typeof window === "undefined" || !window.ethereum) {
     throw new Error("No EIP-1193 wallet available.");
+  }
+  const chainHex = (await window.ethereum.request({ method: "eth_chainId" })) as string;
+  const activeChainId = Number.parseInt(chainHex, 16);
+  if (activeChainId !== PROTOCOL_CONSTANTS.CHAIN_ID_TESTNET) {
+    throw new Error(
+      `Refused to send transaction on chain ${activeChainId}. Switch wallet to BSC Testnet (chain 97) first.`
+    );
   }
   const walletClient = createWalletClient({
     account,

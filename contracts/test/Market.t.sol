@@ -62,15 +62,19 @@ contract MarketTest is Base {
         vm.chainId(31337);
 
         vm.expectRevert();
-        eng.initialize(address(cQ), address(cB), 8, 100, 50);
+        eng.initialize(address(cQ), address(cB), 8, 100, 50, 1);
+        // RT-11: implementation contract itself is permanently locked against direct initialization
+        address impl = factory.implementation();
         vm.expectRevert();
-        new MarketFactory(address(cQ), 33, 10);
+        TwoSidedMarket(impl).initialize(address(cQ), address(cB), 32, 600, 3600, 10_000);
         vm.expectRevert();
-        new MarketFactory(address(cQ), 0, 10);
+        new MarketFactory(address(cQ), 33, 10, 1);
         vm.expectRevert();
-        new MarketFactory(address(cQ), 1, 0);
+        new MarketFactory(address(cQ), 0, 10, 1);
+        vm.expectRevert();
+        new MarketFactory(address(cQ), 1, 0, 1);
 
-        MarketFactory f = new MarketFactory(address(cQ), 32, 3600);
+        MarketFactory f = new MarketFactory(address(cQ), 32, 3600, 10_000);
         vm.expectRevert();
         f.create(address(cQ), 100);
         vm.expectRevert();
@@ -284,7 +288,7 @@ contract MarketTest is Base {
         _tokens();
         RestrictedWBNB b = new RestrictedWBNB(uB);
         cB = b;
-        factory = new MarketFactory(address(cQ), 8, DEADLINE);
+        factory = new MarketFactory(address(cQ), 8, DEADLINE, 1);
         eng = factory.create(address(b), 600);
         _seed();
 
@@ -410,7 +414,7 @@ contract MarketTest is Base {
 
     function test_limits() public {
         _tokens();
-        factory = new MarketFactory(address(cQ), 32, DEADLINE);
+        factory = new MarketFactory(address(cQ), 32, DEADLINE, 10_000);
         eng = factory.create(address(cB), (1 << 23) - 1);
         _fund(_user(0), 1e17, 1e12);
         _buy(_user(0), type(uint64).max, 255);
@@ -419,5 +423,94 @@ contract MarketTest is Base {
         assertEq(plaintextOf(r.limit), 31);
         assertEq(plaintextOf(r.escrow), uint256(1 << 30) * ((1 << 23) - 1));
         assertEq(eng.MAX_ORDERS(), 1024);
+    }
+
+    /// @notice RT-03 regression: 3-lot dust wash-trade at L=31 settles cleanly but does NOT shift latestSettled
+    ///         or the rolling ladder center when volume < minAnchorVolume (default 10,000 lots = 0.01 BNB).
+    function test_rt03_dustWashTradeCannotShiftLadderAnchor() public {
+        _deployWithConfig(32, 600, 10_000);
+        assertEq(eng.minAnchorVolume(), 10_000);
+
+        // Batch 1: Attacker submits 3 buys + 3 sells of 1 lot each at extreme top tick L=31 (p=645, +7.5%)
+        for (uint256 i; i < 3; i++) {
+            _fund(_user(i), 100_000_000, 50_000);
+            _buy(_user(i), 1, 31);
+            _sell(_user(i), 1, 31);
+        }
+        _clear(1);
+        assertTrue(eng.result(1).ok, "dust batch still settles");
+        assertEq(eng.result(1).volume, 3, "matched volume is 3 lots");
+        assertEq(eng.result(1).k, 31, "clearing level is 31");
+        assertEq(eng.latestSettled(), 0, "dust volume < 10,000 must NOT move latestSettled anchor");
+
+        // Roll to batch 3 (after batch 1 settled): ladder center MUST stay pinned at 600, NOT 645
+        vm.warp(_close(2) + 1);
+        eng.roll();
+        assertEq(eng.current(), 3);
+        assertEq(eng.prices(3)[16], 600, "ladder center immune to 3-lot wash trade");
+
+        // Batch 3: Genuine volume >= 10,000 lots at L=22 (p=618) DOES advance the ladder anchor
+        for (uint256 i; i < 3; i++) {
+            _buy(_user(i), 4_000, 22);
+            _sell(_user(i), 3_500, 22);
+        }
+        _clear(3);
+        assertTrue(eng.result(3).ok);
+        assertEq(eng.result(3).volume, 10_500);
+        assertEq(eng.latestSettled(), 3, "volume >= minAnchorVolume updates latestSettled");
+
+        vm.warp(_close(4) + 1);
+        eng.roll();
+        assertEq(eng.prices(5)[16], eng.prices(3)[22], "batch 5 center shifts to batch 3 genuine clearing price");
+    }
+
+    /// @notice RT-05 regression: Publicly sub-quorum (<3 bids or <3 asks) and empty batches fast-cancel to
+    ///         REFUNDING in a single 0-HCU clearStep() call, paying full clearing/completion fee and enabling refunds.
+    function test_rt05_subQuorumFastCancelZeroHcu() public {
+        _deploy(32);
+        // Only 2 bids and 1 ask (<3 per side)
+        _fund(_user(0), 1e8, 1000);
+        _fund(_user(1), 1e8, 1000);
+        _buy(_user(0), 10, 20);
+        _buy(_user(1), 15, 20);
+        _sell(_user(0), 10, 10);
+
+        vm.warp(_close(1) + 1);
+        resetHCU();
+        eng.clearStep(1);
+        assertEq(lastHCU().transaction, 0, "fast-cancel uses 0 HCU");
+        assertEq(uint8(_state(1)), uint8(State.REFUNDING), "single clearStep transitions directly to REFUNDING");
+        assertEq(eng.latestSettled(), 0);
+
+        for (uint256 i; i < 3; i++) {
+            eng.claimRefund(i);
+        }
+        assertEq(_balQ(_user(0)), 1e8);
+        assertEq(_balQ(_user(1)), 1e8);
+        assertEq(_balB(_user(0)), 1000);
+        assertEq(eng.credits(address(this)), 3 * FEE, "all order fees accounted cleanly");
+    }
+
+    /// @notice RT-10 regression: Re-derived r.escrow handle does NOT grant persistent ACL to the ERC-7984 token,
+    ///         so an authorized viewer cannot escalate r.escrow to permanent public on-chain disclosure.
+    function test_rt10_viewerCannotEscalateEscrowToPublicDisclosure() public {
+        _deploy(8);
+        _fund(_user(0), 1e9, 1000);
+        _buy(_user(0), 10, 4);
+        address viewer = _user(25);
+        vm.prank(_user(0));
+        eng.disclose(0, viewer);
+
+        euint64 escrowHandle = eng.receipt(0).escrow;
+        IACL acl = IACL(fhevm.protocol().acl);
+        assertTrue(acl.persistAllowed(euint64.unwrap(escrowHandle), viewer), "viewer can privately decrypt escrow");
+        assertFalse(acl.persistAllowed(euint64.unwrap(escrowHandle), address(cQ)), "token has NO ACL on r.escrow");
+        assertFalse(acl.isAllowedForDecryption(euint64.unwrap(escrowHandle)), "escrow is not publicly decryptable");
+
+        // Attempting to escalate via ERC7984.requestDiscloseEncryptedAmount must revert (token cannot make it public)
+        vm.prank(viewer);
+        vm.expectRevert();
+        cQ.requestDiscloseEncryptedAmount(escrowHandle);
+        assertFalse(acl.isAllowedForDecryption(euint64.unwrap(escrowHandle)), "escrow remains private");
     }
 }

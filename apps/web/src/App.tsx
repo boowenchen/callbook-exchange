@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ConservationProof } from "./components/ConservationProof";
 import { OrderWatchingLab } from "./components/OrderWatchingLab";
 import { TopBar, type AppMode } from "./components/TopBar";
@@ -19,7 +19,6 @@ const TABS: { id: TabId; label: string; tag: string }[] = [
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>("desk");
   const [mode, setMode] = useState<AppMode>("replay");
-  const [sdkWarmState, setSdkWarmState] = useState<"warming" | "ready">("warming");
   const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
@@ -30,14 +29,8 @@ export function App() {
   });
 
   const wasmStatus = useMemo(() => detectWasmIsolation(), []);
-
-  // Pre-warm FHE client SDK metadata immediately on initial load
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setSdkWarmState("ready");
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, []);
+  // Honest FHE browser SDK state (RT-04): no browser @zama-fhe/sdk relayer bundle is loaded in this static build.
+  const liveFheSdkLoaded = false;
 
   const handleSelectTab = (id: TabId) => {
     setActiveTab(id);
@@ -98,7 +91,7 @@ export function App() {
         mode={mode}
         onModeChange={setMode}
         wasmStatus={wasmStatus}
-        sdkWarmState={sdkWarmState}
+        liveFheSdkLoaded={liveFheSdkLoaded}
         wallet={wallet}
         walletError={walletError}
         onConnectWallet={handleConnectWallet}
@@ -137,43 +130,28 @@ export function App() {
       </nav>
 
       <main className="main-stage">
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-desk"
-          hidden={activeTab !== "desk"}
-        >
+        <div role="tabpanel" aria-labelledby="tab-desk" hidden={activeTab !== "desk"}>
           {activeTab === "desk" && (
             <TradingDesk
               mode={mode}
               wasmStatus={wasmStatus}
-              sdkWarmState={sdkWarmState}
+              liveFheSdkLoaded={liveFheSdkLoaded}
               wallet={wallet}
               onConnectWallet={handleConnectWallet}
+              onSwitchTestnet={handleSwitchTestnet}
             />
           )}
         </div>
 
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-proof"
-          hidden={activeTab !== "proof"}
-        >
+        <div role="tabpanel" aria-labelledby="tab-proof" hidden={activeTab !== "proof"}>
           {activeTab === "proof" && <ConservationProof />}
         </div>
 
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-lab"
-          hidden={activeTab !== "lab"}
-        >
+        <div role="tabpanel" aria-labelledby="tab-lab" hidden={activeTab !== "lab"}>
           {activeTab === "lab" && <OrderWatchingLab />}
         </div>
 
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-visibility"
-          hidden={activeTab !== "visibility"}
-        >
+        <div role="tabpanel" aria-labelledby="tab-visibility" hidden={activeTab !== "visibility"}>
           {activeTab === "visibility" && <VisibilityReadiness />}
         </div>
       </main>

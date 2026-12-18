@@ -19,10 +19,10 @@ export const HCU_LIMITS = {
  * (reproducible via `cd contracts && forge test --match-contract HcuTest -vv`).
  */
 export const PRODUCTION_HCU_MEASUREMENTS: readonly HcuMeasurement[] = [
-  { id: "buy-first", category: "Admission (K=32)", operation: "submitBuy (first order, K=32)", hcu: 12_712_216, depth: 1_665_000, localGas: 6_013_362 },
-  { id: "buy-sub", category: "Admission (K=32)", operation: "submitBuy (subsequent, K=32)", hcu: 12_712_152, depth: 1_665_000, localGas: 6_131_188 },
-  { id: "sell-first", category: "Admission (K=32)", operation: "submitSell (first order, K=32)", hcu: 10_172_192, depth: 774_000, localGas: 4_662_671 },
-  { id: "sell-sub", category: "Admission (K=32)", operation: "submitSell (subsequent, K=32)", hcu: 10_172_128, depth: 774_000, localGas: 4_780_473 },
+  { id: "buy-first", category: "Admission (K=32)", operation: "submitBuy (first order, K=32)", hcu: 12_874_248, depth: 1_827_000, localGas: 6_089_057 },
+  { id: "buy-sub", category: "Admission (K=32)", operation: "submitBuy (subsequent, K=32)", hcu: 12_874_184, depth: 1_827_000, localGas: 6_206_895 },
+  { id: "sell-first", category: "Admission (K=32)", operation: "submitSell (first order, K=32)", hcu: 10_334_224, depth: 936_000, localGas: 4_738_389 },
+  { id: "sell-sub", category: "Admission (K=32)", operation: "submitSell (subsequent, K=32)", hcu: 10_334_160, depth: 936_000, localGas: 4_856_203 },
   { id: "disclose", category: "Admission (K=32)", operation: "disclose (3 viewers / order)", hcu: 0, depth: 0, localGas: 255_756 },
 
   { id: "clear-0", category: "6-Step Clearing", operation: "clearStep 0 · phase 0 (32 flags + tree sum)", hcu: 7_593_056, depth: 592_032, localGas: 4_233_450 },
@@ -42,8 +42,9 @@ export const PRODUCTION_HCU_MEASUREMENTS: readonly HcuMeasurement[] = [
   { id: "wrap", category: "Wrapper & Recovery", operation: "cWBNB.depositAndWrap (native BNB)", hcu: 217_128, depth: 217_032, localGas: 411_202 },
   { id: "unwrap", category: "Wrapper & Recovery", operation: "cWBNB.unwrap (burn encrypted)", hcu: 586_032, depth: 369_000, localGas: 640_177 },
   { id: "finalize", category: "Wrapper & Recovery", operation: "cWBNB.finalizeUnwrap (KMS proof)", hcu: 0, depth: 0, localGas: 288_672 },
-  { id: "abort", category: "Wrapper & Recovery", operation: "abort (1-hour permissionless timeout)", hcu: 0, depth: 0, localGas: 390_132 },
-  { id: "refund", category: "Wrapper & Recovery", operation: "claimRefund (full principal return)", hcu: 748_064, depth: 369_000, localGas: 753_725 },
+  { id: "abort", category: "Wrapper & Recovery", operation: "abort (1-hour permissionless timeout)", hcu: 0, depth: 0, localGas: 390_346 },
+  { id: "refund", category: "Wrapper & Recovery", operation: "claimRefund (full principal return)", hcu: 748_064, depth: 369_000, localGas: 753_658 },
+  { id: "fast-cancel", category: "Wrapper & Recovery", operation: "clearStep (sub-quorum fast-cancel)", hcu: 0, depth: 0, localGas: 344_350 },
 ] as const;
 
 export function getPeakHcuMetrics(items: readonly HcuMeasurement[] = PRODUCTION_HCU_MEASUREMENTS) {

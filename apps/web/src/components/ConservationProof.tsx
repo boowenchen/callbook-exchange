@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { RECORDED_24_BATCHES, verifyConservation } from "../data/batches24";
 import { getPeakHcuMetrics, HCU_LIMITS, PRODUCTION_HCU_MEASUREMENTS, type HcuMeasurement } from "../data/hcu";
-import { formatLots, formatUsdPrice } from "../lib/ladder";
+import { formatLots, formatRawUsdc, formatUsdPrice } from "../lib/ladder";
 
 type HcuFilter = "ALL" | HcuMeasurement["category"];
 
@@ -60,10 +60,10 @@ export function ConservationProof() {
           </div>
         </div>
         <div className="kpi-card">
-          <div className="muted-label">Matched Quote Volume</div>
-          <div className="kpi-value mono text-gold">{formatLots(summary.totalQuotePaid)} cUSDC</div>
+          <div className="muted-label">Matched Quote Volume (6-dec raw)</div>
+          <div className="kpi-value mono text-gold">{formatRawUsdc(summary.totalQuotePaid)}</div>
           <div className="kpi-sub mono">
-            Paid == Received · Discrepancy: {summary.quoteDiscrepancy}
+            Paid == Received · Discrepancy: {summary.quoteDiscrepancy} raw
           </div>
         </div>
         <div className="kpi-card">
@@ -190,7 +190,7 @@ export function ConservationProof() {
           <span>
             Center {formatUsdPrice(activeBatch.ladderCenter)} ·{" "}
             {activeBatch.status === "SETTLED"
-              ? `k*=${activeBatch.kStar} · p*=${formatUsdPrice(activeBatch.clearingPrice)} · T=${formatLots(activeBatch.volumeLots)} lots · Quote=${formatLots(activeBatch.quotePaid)} cUSDC · Residue 0/0`
+              ? `k*=${activeBatch.kStar} · p*=${formatUsdPrice(activeBatch.clearingPrice)} · T=${formatLots(activeBatch.volumeLots)} lots · Quote=${formatRawUsdc(activeBatch.quotePaid)} · Residue 0/0`
               : "ok=false · Masked 0/0 · 100% Principal Refunded"}
           </span>
           <span className="callout-note">{activeBatch.note}</span>
@@ -225,7 +225,7 @@ export function ConservationProof() {
                 <th scope="col">p*</th>
                 <th scope="col">Volume T</th>
                 <th scope="col">Rationed</th>
-                <th scope="col">Quote Paid / Recv</th>
+                <th scope="col">Quote Paid / Recv (raw cUSDC)</th>
                 <th scope="col">Residue</th>
               </tr>
             </thead>

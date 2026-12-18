@@ -80,7 +80,7 @@ contract ForkTest is TestFhevm {
 
     function _deployExchange(uint8 levels) internal {
         cWbnb = new ConfidentialWBNB(IERC20(WBNB));
-        factory = new MarketFactory(CUSDC, levels, 3600);
+        factory = new MarketFactory(CUSDC, levels, 3600, 1);
         market = factory.create(address(cWbnb), 600);
     }
 
@@ -175,7 +175,8 @@ contract ForkTest is TestFhevm {
         vm.warp(closeAt + 3601);
         resetHCU();
         market.abort(1);
-        assertEq(uint8(State.REFUNDING), uint8(State.REFUNDING));
+        (State st,,,,,) = market.info(1);
+        assertEq(uint8(st), uint8(State.REFUNDING), "aborted to REFUNDING");
         resetHCU();
         market.claimRefund(buyId);
         resetHCU();

@@ -7,6 +7,10 @@ import {IACL} from "@fhevm/forge/interfaces/IACL.sol";
 import {Batch} from "../src/Clearing.sol";
 
 contract CapacityMarket is TwoSidedMarket {
+    constructor() {
+        current = 0; // test harness allows direct initialization
+    }
+
     function prime() external {
         Batch storage s = batches[1];
         s.bids.count = s.asks.count = 1023;
@@ -29,7 +33,7 @@ contract BoundariesTest is Base {
     function test_lastSlotAndAggregate() public {
         _tokens();
         CapacityMarket m = new CapacityMarket();
-        m.initialize(address(cQ), address(cB), 1, (1 << 23) - 1, DEADLINE);
+        m.initialize(address(cQ), address(cB), 1, (1 << 23) - 1, DEADLINE, 1);
         eng = m;
         m.prime();
         address u = _user(0);

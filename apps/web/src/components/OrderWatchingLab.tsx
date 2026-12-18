@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { BSC_EMPIRICAL_DATA } from "../data/readiness";
-import { formatLots, formatUsdPrice, shortenHash } from "../lib/ladder";
+import { formatLots, formatRawUsdc, formatUsdPrice, shortenHash } from "../lib/ladder";
 import { LAB_PRESETS, simulateThreeVenues, type LabScenarioInput } from "../lib/orderWatchingLab";
 
 export function OrderWatchingLab() {
@@ -176,15 +176,15 @@ export function OrderWatchingLab() {
                 <div>
                   <span className="muted-label">Adverse Leakage vs FHE</span>
                   <span className={v.leakageQuoteUnits > 0 ? "metric-md text-ask" : "metric-md text-bid"}>
-                    {v.leakageQuoteUnits > 0 ? `-${formatLots(v.leakageQuoteUnits)} cUSDC` : "0 cUSDC"}
+                    {v.leakageQuoteUnits > 0 ? `-${formatRawUsdc(v.leakageQuoteUnits)}` : "0 raw cUSDC ($0.00)"}
                   </span>
                 </div>
                 <div>
                   <span className="muted-label">Latecomer / Searcher Gain</span>
                   <span className={v.latecomerEdgeQuoteUnits > 0 ? "metric-md text-ask" : "metric-md text-bid"}>
                     {v.latecomerEdgeQuoteUnits > 0
-                      ? `+${formatLots(v.latecomerEdgeQuoteUnits)} cUSDC`
-                      : "0 cUSDC"}
+                      ? `+${formatRawUsdc(v.latecomerEdgeQuoteUnits)}`
+                      : "0 raw cUSDC ($0.00)"}
                   </span>
                 </div>
               </div>

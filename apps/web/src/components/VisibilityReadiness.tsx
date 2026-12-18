@@ -2,6 +2,7 @@ import { useState } from "react";
 import { MAINNET_READINESS_MATRIX, NETWORK_ADDRESSES } from "../data/readiness";
 import {
   classifyFactForActor,
+  isCiphertextProtectedFact,
   REPO_EVIDENCE,
   REPO_VISIBILITY,
   type PerspectiveActor,
@@ -13,7 +14,7 @@ const PERSPECTIVES: { id: PerspectiveActor; label: string; summary: string }[] =
     id: "trader",
     label: "Trader (Order Owner)",
     summary:
-      "Holds persistent FHE ACL on their own order size (q), limit tick (L), escrow (t), fill (x_i), payment, and refund. Cannot read other traders' orders or encrypted book totals.",
+      "Holds persistent FHE ACL on their own order size (q), limit tick (L), re-derived escrow (t), fill (x_i), payment, and refund. Cannot read other traders' orders or encrypted book totals.",
   },
   {
     id: "trader_viewer",
@@ -26,6 +27,18 @@ const PERSPECTIVES: { id: PerspectiveActor; label: string; summary: string }[] =
     label: "Public Observer / Keeper",
     summary:
       "Sees only public BSC metadata (sender, side, counts, fee, wrap/unwrap ERC-20 amounts) and the fixed 6-field clearing tuple after phase 4. Individual order details remain encrypted.",
+  },
+  {
+    id: "rpc_provider",
+    label: "RPC / Relayer",
+    summary:
+      "Observes network-layer metadata (requester IP address and wallet address) alongside public BSC chain data. Never sees FHE ciphertext plaintexts.",
+  },
+  {
+    id: "zama_kms",
+    label: "Zama KMS (Threshold)",
+    summary:
+      "Distributed threshold KMS quorum required to sign public decryptions and user re-encryptions (protocol trust assumption). Individual nodes do not hold the full decryption key.",
   },
 ];
 
@@ -82,6 +95,8 @@ export function VisibilityReadiness() {
             <tbody>
               {REPO_VISIBILITY.facts.map((item, idx) => {
                 const status = classifyFactForActor(item, actor);
+                const isFheProtected = isCiphertextProtectedFact(item);
+                const hiddenLabel = isFheProtected ? "HIDDEN (FHE)" : "NOT VISIBLE";
                 return (
                   <tr key={idx}>
                     <th scope="row">{item.fact}</th>
@@ -96,7 +111,7 @@ export function VisibilityReadiness() {
                         }`}
                       >
                         {status === "HIDDEN"
-                          ? "HIDDEN (FHE)"
+                          ? hiddenLabel
                           : status === "GRANTED"
                             ? "GRANTED (ACL)"
                             : "VISIBLE"}

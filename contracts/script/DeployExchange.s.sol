@@ -22,6 +22,7 @@ contract DeployExchange is Script {
 
     uint8 public constant DEFAULT_LEVELS = 32;
     uint64 public constant DEFAULT_DEADLINE = 3600;
+    uint64 public constant DEFAULT_MIN_ANCHOR_VOLUME = 10_000; // 0.01 BNB (prevents dust wash-trade ladder drift)
     uint64 public constant DEFAULT_CENTER = 600; // $600 / BNB (1 raw cWBNB = 1e-6 BNB, 1 raw cUSDC = 1e-6 USDC)
 
     function run()
@@ -41,10 +42,11 @@ contract DeployExchange is Script {
             quoteToken = vm.envAddress("QUOTE_TOKEN");
         }
         uint64 initialCenter = uint64(vm.envOr("INITIAL_CENTER", uint256(DEFAULT_CENTER)));
+        uint64 minAnchor = uint64(vm.envOr("MIN_ANCHOR_VOLUME", uint256(DEFAULT_MIN_ANCHOR_VOLUME)));
 
         vm.startBroadcast();
         cWbnb = new ConfidentialWBNB(IERC20(wbnb));
-        factory = new MarketFactory(quoteToken, DEFAULT_LEVELS, DEFAULT_DEADLINE);
+        factory = new MarketFactory(quoteToken, DEFAULT_LEVELS, DEFAULT_DEADLINE, minAnchor);
         market = factory.create(address(cWbnb), initialCenter);
         vm.stopBroadcast();
 
@@ -53,6 +55,7 @@ contract DeployExchange is Script {
         require(cWbnb.rate() == 1e12, "cWBNB rate mismatch");
         require(market.K() == DEFAULT_LEVELS, "K mismatch");
         require(market.deadline() == DEFAULT_DEADLINE, "deadline mismatch");
+        require(market.minAnchorVolume() == minAnchor, "minAnchorVolume mismatch");
         require(market.MAX_FULL_CLAIM_BATCH() == 6, "claim batch limit mismatch");
 
         console2.log("Chain ID:", block.chainid);

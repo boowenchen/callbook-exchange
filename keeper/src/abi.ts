@@ -1,4 +1,12 @@
 export const TWO_SIDED_MARKET_ABI = [
+  { type: "error", name: "WrongState", inputs: [] },
+  { type: "error", name: "InvalidConfig", inputs: [] },
+  { type: "error", name: "WrongBatch", inputs: [] },
+  { type: "error", name: "InvalidOrder", inputs: [] },
+  { type: "error", name: "InvalidFee", inputs: [] },
+  { type: "error", name: "HCUBlockLimitExceeded", inputs: [] },
+  { type: "error", name: "HCUTransactionLimitExceeded", inputs: [] },
+  { type: "error", name: "HCUTransactionDepthLimitExceeded", inputs: [] },
   {
     type: "function",
     name: "current",
@@ -22,6 +30,13 @@ export const TWO_SIDED_MARKET_ABI = [
   },
   {
     type: "function",
+    name: "minAnchorVolume",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint64" }],
+  },
+  {
+    type: "function",
     name: "nOrders",
     stateMutability: "view",
     inputs: [],
@@ -33,6 +48,16 @@ export const TWO_SIDED_MARKET_ABI = [
     stateMutability: "view",
     inputs: [{ name: "keeper", type: "address" }],
     outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "counts",
+    stateMutability: "view",
+    inputs: [{ name: "id", type: "uint64" }],
+    outputs: [
+      { name: "bids", type: "uint16" },
+      { name: "asks", type: "uint16" },
+    ],
   },
   {
     type: "function",

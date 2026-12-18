@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import {
   CONFIDENTIAL_WBNB_ABI,
@@ -11,18 +11,38 @@ import {
 } from "../contracts/abi";
 import { RECORDED_24_BATCHES, verifyConservation } from "../data/batches24";
 import { getPeakHcuMetrics, HCU_LIMITS, PRODUCTION_HCU_MEASUREMENTS } from "../data/hcu";
-import { classifyFactForActor, REPO_EVIDENCE, REPO_VISIBILITY } from "../data/repoArtifacts";
+import {
+  classifyFactForActor,
+  isCiphertextProtectedFact,
+  REPO_EVIDENCE,
+  REPO_VISIBILITY,
+} from "../data/repoArtifacts";
 import { detectWasmIsolation } from "../lib/isolation";
-import { buildLadder, computeLadderId } from "../lib/ladder";
+import {
+  buildLadder,
+  buildTicksFromOnChainPrices,
+  computeLadderId,
+  formatRawUsdc,
+} from "../lib/ladder";
 import { LAB_PRESETS, runCallbookClearing, simulateThreeVenues, type LabOrder } from "../lib/orderWatchingLab";
-import { buildGrantViewerAccessTx, buildSubmitOrderTx } from "../lib/wallet";
+import {
+  buildFundingHelperTxs,
+  buildGrantViewerAccessTx,
+  buildSubmitOrderTx,
+  sendPreparedTransaction,
+} from "../lib/wallet";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(THIS_DIR, "../..");
 const REPO_ROOT = path.resolve(WEB_ROOT, "../..");
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  delete (window as { ethereum?: unknown }).ethereum;
+});
+
 describe("24-Batch Exact Conservation & HCU Envelope", () => {
-  it("verifies 53,895 lots and 35,830,347 cUSDC conserved with 0 dust and 0 residue across 24 batches", () => {
+  it("verifies 53,895 lots and 35,830,347 raw cUSDC conserved with 0 dust and 0 residue across 24 batches", () => {
     const summary = verifyConservation(RECORDED_24_BATCHES);
     expect(summary.totalBatches).toBe(24);
     expect(summary.settledCount).toBe(19);
@@ -58,28 +78,45 @@ describe("24-Batch Exact Conservation & HCU Envelope", () => {
   });
 });
 
-describe("Ladder Generation Parity with TwoSidedMarket._next()", () => {
+describe("Ladder Generation Parity & On-Chain Preservation (RT-08)", () => {
   it("matches ContinuousBatchesTest K=32 tick prices for center=600 and center=612", () => {
     const grid600 = buildLadder(600, 32);
     expect(grid600).toHaveLength(32);
     expect(grid600[16]).toBe(600);
-    expect(grid600[20]).toBe(612); // Batch 1 k*=20 -> p*=612
-    expect(grid600[12]).toBe(588); // Batch 2 k*=12 -> p*=588
+    expect(grid600[20]).toBe(612);
+    expect(grid600[12]).toBe(588);
     for (let i = 1; i < grid600.length; i++) {
       expect(grid600[i]).toBeGreaterThan(grid600[i - 1]);
     }
 
     const grid612 = buildLadder(612, 32);
-    expect(grid612[16]).toBe(612); // Batch 3 k*=16 -> p*=612
-    expect(grid612[25]).toBe(639); // Batch 6 k*=25 -> p*=639
-    expect(grid612[27]).toBe(645); // Batch 7 k*=27 -> p*=645
+    expect(grid612[16]).toBe(612);
+    expect(grid612[25]).toBe(639);
+    expect(grid612[27]).toBe(645);
 
     const id = computeLadderId(600, grid600);
     expect(id).toMatch(/^0x[0-9a-f]{64}$/);
   });
+
+  it("preserves exact on-chain non-32 or boundary-clamped prices without recomputing (RT-08)", () => {
+    const boundaryPrices = [1, 2, 3, 4, 5, 6, 7, 8];
+    const ticks = buildTicksFromOnChainPrices(boundaryPrices);
+    expect(ticks).toHaveLength(8);
+    expect(ticks.map((t) => t.price)).toEqual(boundaryPrices);
+    expect(ticks[0].level).toBe(0);
+    expect(ticks[7].level).toBe(7);
+  });
 });
 
-describe("Order-Watching Lab Simulator", () => {
+describe("Unit Consistency & Formatting (RT-09)", () => {
+  it("formats raw 6-decimal cUSDC with explicit unit and USD equivalent", () => {
+    expect(formatRawUsdc(35_830_347)).toBe("35,830,347 raw cUSDC ($35.83)");
+    expect(formatRawUsdc(50_000_000)).toBe("50,000,000 raw cUSDC ($50.00)");
+    expect(formatRawUsdc(0)).toBe("0 raw cUSDC ($0.00)");
+  });
+});
+
+describe("Order-Watching Lab Simulator (RT-12 Neutral FHE Baseline)", () => {
   it("enforces exact 0-dust conservation on prime rationing ratios and >=3 quorum", () => {
     const grid = buildLadder(600, 32);
     const primeOrders: LabOrder[] = [
@@ -92,31 +129,60 @@ describe("Order-Watching Lab Simulator", () => {
     ];
     const res = runCallbookClearing(primeOrders, grid);
     expect(res.ok).toBe(true);
-    expect(res.volume).toBe(7); // 7 / 11 prime ratio
+    expect(res.volume).toBe(7);
     expect(res.dust).toBe(0);
 
-    // Order permutation invariance on clearing price & volume
     const reversed = [...primeOrders].reverse();
     const resRev = runCallbookClearing(reversed, grid);
     expect(resRev.clearingPrice).toBe(res.clearingPrice);
     expect(resRev.volume).toBe(res.volume);
     expect(resRev.dust).toBe(0);
 
-    // Quorum failure (< 3 bids) masks volume to 0
     const lowQuorum = runCallbookClearing(primeOrders.slice(1), grid);
     expect(lowQuorum.ok).toBe(false);
     expect(lowQuorum.volume).toBe(0);
   });
 
-  it("demonstrates 0 leakage in Callbook FHE vs Public AMM and Public Call Auction across all presets", () => {
-    for (const preset of LAB_PRESETS) {
-      const result = simulateThreeVenues(preset);
-      expect(result.callbookFhe.leakageBps).toBe(0);
-      expect(result.callbookFhe.conservationDust).toBe(0);
-      expect(result.publicCall.conservationDust).toBe(0);
-      expect(result.publicAmm.leakageQuoteUnits).toBeGreaterThan(0);
-      expect(result.publicCall.leakageQuoteUnits).toBeGreaterThanOrEqual(0);
-    }
+  it("keeps Callbook FHE neutral (no artificial counter-order gift) when toggling enableLatecomer (RT-12)", () => {
+    const preset = LAB_PRESETS[0];
+    const withLatecomer = simulateThreeVenues({ ...preset, enableLatecomer: true });
+    const withoutLatecomer = simulateThreeVenues({ ...preset, enableLatecomer: false });
+    expect(withLatecomer.callbookFhe.clearedVolumeLots).toBe(withoutLatecomer.callbookFhe.clearedVolumeLots);
+    expect(withLatecomer.callbookFhe.focusExecutionPrice).toBe(withoutLatecomer.callbookFhe.focusExecutionPrice);
+    expect(withLatecomer.callbookFhe.leakageBps).toBe(0);
+    expect(withLatecomer.publicAmm.leakageQuoteUnits).toBeGreaterThan(0);
+  });
+});
+
+describe("Wallet Chain-97 Guard, Operator Approvals & Fail-Closed Live Mode (RT-04)", () => {
+  it("rejects sendPreparedTransaction when wallet is not on BSC Testnet chain 97 (e.g. chain 56 mainnet)", async () => {
+    (window as { ethereum?: unknown }).ethereum = {
+      request: vi.fn(async ({ method }: { method: string }) => {
+        if (method === "eth_chainId") return "0x38"; // BSC Mainnet 56
+        throw new Error(`Unexpected RPC method ${method}`);
+      }),
+    };
+
+    await expect(
+      sendPreparedTransaction("0x0000000000000000000000000000000000000001", {
+        to: "0x0000000000000000000000000000000000000002",
+        data: "0x1234",
+      })
+    ).rejects.toThrow(/chain 56.*chain 97/i);
+  });
+
+  it("encodes setOperator approvals for both cUSDCMock and cWBNB in buildFundingHelperTxs", () => {
+    const txs = buildFundingHelperTxs({
+      recipient: "0x0000000000000000000000000000000000000001",
+      usdcAmountRaw: 50_000_000n,
+      cwBnbAddress: "0x0000000000000000000000000000000000000002",
+      nativeBnbWei: 100_000_000_000_000_000n,
+      marketAddress: "0x0000000000000000000000000000000000000003",
+    });
+    expect(txs.approveOperatorQuote).not.toBeNull();
+    expect(txs.approveOperatorBase).not.toBeNull();
+    expect(txs.approveOperatorQuote?.data.startsWith("0x")).toBe(true);
+    expect(txs.approveOperatorBase?.data.startsWith("0x")).toBe(true);
   });
 });
 
@@ -185,19 +251,17 @@ describe("ABI Parity Against Deployed Solidity Contracts", () => {
       expect(combinedMarketSrc).toContain(`function ${fn}(`);
     }
 
-    // Verify critical protocol constants against Solidity source
     expect(combinedMarketSrc).toContain(`BATCH_WINDOW = ${PROTOCOL_CONSTANTS.BATCH_WINDOW_SEC}`);
     expect(combinedMarketSrc).toContain(`MAX_FULL_CLAIM_BATCH = ${PROTOCOL_CONSTANTS.MAX_FULL_CLAIM_BATCH}`);
     expect(combinedMarketSrc).toContain(`MAX_RATIONED_CLAIM_BATCH = ${PROTOCOL_CONSTANTS.MAX_RATIONED_CLAIM_BATCH}`);
     expect(combinedMarketSrc).toContain(`DEFAULT_DEADLINE = ${PROTOCOL_CONSTANTS.DEFAULT_DEADLINE_SEC}`);
+    expect(combinedMarketSrc).toContain("DEFAULT_MIN_ANCHOR_VOLUME = 10_000");
     expect(combinedMarketSrc).toContain("FEE = 1e14");
 
-    // Verify ConfidentialWBNB depositAndWrap
     const cwFnNames = CONFIDENTIAL_WBNB_ABI.map((item) => item.name);
     expect(cwFnNames).toContain("depositAndWrap");
     expect(cwBnbSrc).toContain("function depositAndWrap(address to)");
 
-    // Verify calldata encoding helpers
     const discloseTx = buildGrantViewerAccessTx(
       "0x0000000000000000000000000000000000000001",
       101n,
@@ -220,15 +284,20 @@ describe("ABI Parity Against Deployed Solidity Contracts", () => {
 });
 
 describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
-  it("loads visibility.json and evidence.json directly from repo root and classifies perspectives accurately", () => {
+  it("loads visibility.json and evidence.json and distinguishes FHE-protected vs network metadata (RT-12)", () => {
     expect(REPO_VISIBILITY.facts.length).toBeGreaterThanOrEqual(8);
     expect(REPO_EVIDENCE.length).toBeGreaterThanOrEqual(10);
 
     const orderSizeFact = REPO_VISIBILITY.facts.find((f) => f.fact.includes("Individual order size"));
     expect(orderSizeFact).toBeDefined();
+    expect(isCiphertextProtectedFact(orderSizeFact!)).toBe(true);
     expect(classifyFactForActor(orderSizeFact!, "trader")).toBe("VISIBLE");
     expect(classifyFactForActor(orderSizeFact!, "trader_viewer")).toBe("GRANTED");
     expect(classifyFactForActor(orderSizeFact!, "public")).toBe("HIDDEN");
+
+    const ipFact = REPO_VISIBILITY.facts.find((f) => f.fact.includes("Requester IP"));
+    expect(ipFact).toBeDefined();
+    expect(isCiphertextProtectedFact(ipFact!)).toBe(false);
   });
 
   it("contains zero AI-slop clichés, zero Co-Authored-By tags, and zero third-party trackers in web source", () => {
@@ -262,20 +331,27 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     }
   });
 
-  it("renders all four terminal tabs and interactive flows cleanly", () => {
+  it("renders all tabs cleanly, never fakes FHE SDK Ready, and fail-closes Live Testnet submission (RT-04)", () => {
     render(<App />);
 
-    // Default Trading Desk + manual advance interaction
     expect(screen.getByText("Callbook Exchange")).toBeInTheDocument();
     expect(screen.getByText("RECORDED 24-BATCH REPLAY")).toBeInTheDocument();
+    expect(screen.queryByText(/FHE SDK Ready/i)).not.toBeInTheDocument();
     expect(screen.getByText("32-Level Price Ladder")).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: /2\. clearStep\(\)/i }));
     expect(screen.getByText(/Manual clearStep\(1\)/i)).toBeInTheDocument();
 
-    // Switch to 24-Batch & HCU Proof
+    // Switch to BSC Testnet mode -> live submit button must be fail-closed disabled
+    fireEvent.click(screen.getByRole("button", { name: /BSC Testnet \(Chain 97\)/i }));
+    expect(screen.getByText("Live FHE SDK: Not Loaded")).toBeInTheDocument();
+    const submitBtn = screen.getByRole("button", { name: /Live Submit Disabled/i });
+    expect(submitBtn).toBeDisabled();
+
+    // Switch to 24-Batch & HCU Proof -> explicit raw cUSDC ($35.83) unit label (RT-09)
     fireEvent.click(screen.getByRole("tab", { name: /24-Batch & HCU Proof/i }));
     expect(screen.getByText("53,895 lots")).toBeInTheDocument();
-    expect(screen.getByText("35,830,347 cUSDC")).toBeInTheDocument();
+    expect(screen.getByText("35,830,347 raw cUSDC ($35.83)")).toBeInTheDocument();
 
     // Switch to Order-Watching Lab
     fireEvent.click(screen.getByRole("tab", { name: /Order-Watching Lab/i }));
@@ -287,10 +363,10 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     expect(screen.getByText("8 txs")).toBeInTheDocument();
     expect(screen.getByText("$394")).toBeInTheDocument();
 
-    // Switch to Visibility & Readiness + 3-perspective switching
+    // Switch to Visibility & Readiness -> IP metadata shows NOT VISIBLE (not HIDDEN (FHE))
     fireEvent.click(screen.getByRole("tab", { name: /Visibility & Readiness/i }));
     expect(screen.getByRole("heading", { name: /Selective Visibility — Who Sees What/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Mainnet Readiness Matrix/i })).toBeInTheDocument();
+    expect(screen.getAllByText("NOT VISIBLE").length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByRole("button", { name: /Authorized Viewer \(disclose\)/i }));
     expect(screen.getAllByText("GRANTED (ACL)").length).toBeGreaterThanOrEqual(2);
   });

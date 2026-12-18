@@ -1,9 +1,10 @@
 {
   "name": "callbook-exchange-keeper",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc -p tsconfig.json",
     "start": "node --max-old-space-size=96 dist/src/index.js",
     "sim": "tsc -p tsconfig.json && node --max-old-space-size=96 dist/src/index.js --sim",

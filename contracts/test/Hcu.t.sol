@@ -64,7 +64,7 @@ contract HcuTest is Base {
 
     function _orders(uint8 k) private {
         _tokens();
-        MarketFactory f = new MarketFactory(address(cQ), k, DEADLINE);
+        MarketFactory f = new MarketFactory(address(cQ), k, DEADLINE, 10_000);
         uint256 g = _start();
         eng = f.create(address(cB), (1 << 23) - 1);
         _check("create + initialize", g);
@@ -178,5 +178,12 @@ contract HcuTest is Base {
         g = _start();
         eng.claimRefund(0);
         _check("claimRefund", g);
+
+        // Sub-quorum fast-cancel HCU (RT-05: 0 HCU)
+        vm.warp(_close(2) + 1);
+        g = _start();
+        eng.clearStep(2);
+        _check("clearStep (sub-quorum fast-cancel)", g);
+        assertEq(lastHCU().transaction, 0);
     }
 }

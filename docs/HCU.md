@@ -22,20 +22,20 @@ cd contracts && forge test --match-contract HcuTest -vv
 | Scenario | Operation | HCU | Depth | Local Gas | ≤ 15M HCU / 4M Depth |
 | --- | --- | ---: | ---: | ---: | :---: |
 | orders16 | create + initialize | 0 | 0 | 438,757 | Pass |
-| orders16 | buy first | 8,408,216 | 1,665,000 | 4,218,910 | Pass |
-| orders16 | buy subsequent | 8,408,152 | 1,665,000 | 4,252,273 | Pass |
-| orders16 | sell first | 5,772,192 | 774,000 | 2,874,596 | Pass |
-| orders16 | sell subsequent | 5,772,128 | 774,000 | 2,907,934 | Pass |
-| orders24 | create + initialize | 0 | 0 | 493,501 | Pass |
-| orders24 | buy first | 10,560,216 | 1,665,000 | 5,116,141 | Pass |
-| orders24 | buy subsequent | 10,560,152 | 1,665,000 | 5,191,735 | Pass |
-| orders24 | sell first | 7,972,192 | 774,000 | 3,768,638 | Pass |
-| orders24 | sell subsequent | 7,972,128 | 774,000 | 3,844,209 | Pass |
-| **orders32 (prod K=32)** | create + initialize | 0 | 0 | 548,246 | Pass |
-| **orders32 (prod K=32)** | buy first | **12,712,216** | 1,665,000 | 6,013,362 | Pass |
-| **orders32 (prod K=32)** | buy subsequent | **12,712,152** | 1,665,000 | 6,131,188 | Pass |
-| **orders32 (prod K=32)** | sell first | **10,172,192** | 774,000 | 4,662,671 | Pass |
-| **orders32 (prod K=32)** | sell subsequent | **10,172,128** | 774,000 | 4,780,473 | Pass |
+| orders16 | buy first | 8,570,248 | 1,827,000 | 4,294,605 | Pass |
+| orders16 | buy subsequent | 8,570,184 | 1,827,000 | 4,327,979 | Pass |
+| orders16 | sell first | 5,934,224 | 936,000 | 2,950,313 | Pass |
+| orders16 | sell subsequent | 5,934,160 | 936,000 | 2,983,664 | Pass |
+| orders24 | create + initialize | 0 | 0 | 493,402 | Pass |
+| orders24 | buy first | 10,722,248 | 1,827,000 | 5,191,836 | Pass |
+| orders24 | buy subsequent | 10,722,184 | 1,827,000 | 5,267,442 | Pass |
+| orders24 | sell first | 8,134,224 | 936,000 | 3,844,356 | Pass |
+| orders24 | sell subsequent | 8,134,160 | 936,000 | 3,919,939 | Pass |
+| **orders32 (prod K=32)** | create + initialize | 0 | 0 | 548,147 | Pass |
+| **orders32 (prod K=32)** | buy first | **12,874,248** | 1,827,000 | 6,089,057 | Pass |
+| **orders32 (prod K=32)** | buy subsequent | **12,874,184** | 1,827,000 | 6,206,895 | Pass |
+| **orders32 (prod K=32)** | sell first | **10,334,224** | 936,000 | 4,738,389 | Pass |
+| **orders32 (prod K=32)** | sell subsequent | **10,334,160** | 936,000 | 4,856,203 | Pass |
 | buyRationed (K=32, 3 viewers/order) | disclose | 0 | 0 | 255,756 | Pass |
 | buyRationed (K=32) | clear 0 (phase 0: 32 flags + tree sum) | 7,593,056 | 592,032 | 4,233,450 | Pass |
 | buyRationed (K=32) | clear 1 (phase 1: 32 edges + tree sum) | 14,339,096 | 890,002 | 4,396,019 | Pass |
@@ -58,8 +58,9 @@ cd contracts && forge test --match-contract HcuTest -vv
 | wrapper & recovery | `cWBNB.depositAndWrap` | 217,128 | 217,032 | 411,202 | Pass |
 | wrapper & recovery | `cWBNB.unwrap` | 586,032 | 369,000 | 640,177 | Pass |
 | wrapper & recovery | `cWBNB.finalizeUnwrap` | 0 | 0 | 288,672 | Pass |
-| wrapper & recovery | `abort` (1-hour timeout) | 0 | 0 | 390,132 | Pass |
-| wrapper & recovery | `claimRefund` | 748,064 | 369,000 | 753,725 | Pass |
+| wrapper & recovery | `abort` (1-hour timeout) | 0 | 0 | 390,346 | Pass |
+| wrapper & recovery | `claimRefund` | 748,064 | 369,000 | 753,658 | Pass |
+| wrapper & recovery | `clearStep` (sub-quorum fast-cancel, RT-05) | **0** | **0** | 344,350 | Pass |
 
 ## Notes on Chain 97 Fork vs. Local Meter
 

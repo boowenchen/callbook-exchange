@@ -8,7 +8,7 @@ interface TopBarProps {
   mode: AppMode;
   onModeChange: (mode: AppMode) => void;
   wasmStatus: WasmThreadingStatus;
-  sdkWarmState: "warming" | "ready";
+  liveFheSdkLoaded: boolean;
   wallet: WalletSession | null;
   walletError: string | null;
   onConnectWallet: () => void;
@@ -19,12 +19,26 @@ export function TopBar({
   mode,
   onModeChange,
   wasmStatus,
-  sdkWarmState,
+  liveFheSdkLoaded,
   wallet,
   walletError,
   onConnectWallet,
   onSwitchTestnet,
 }: TopBarProps) {
+  const sdkBadgeClass =
+    mode === "replay"
+      ? "status-pill pill-neutral"
+      : liveFheSdkLoaded
+        ? "status-pill pill-ok"
+        : "status-pill pill-warn";
+
+  const sdkBadgeText =
+    mode === "replay"
+      ? "Deterministic Replay (Offline)"
+      : liveFheSdkLoaded
+        ? "Live Zama FHE SDK Loaded"
+        : "Live FHE SDK: Not Loaded";
+
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -78,10 +92,17 @@ export function TopBar({
           <span className="mono">{wasmStatus.label}</span>
         </div>
 
-        <div className={sdkWarmState === "ready" ? "status-pill pill-ok" : "status-pill pill-neutral"}>
-          <span className="mono">
-            {sdkWarmState === "ready" ? "FHE SDK Ready" : "Pre-warming SDK..."}
-          </span>
+        <div
+          className={sdkBadgeClass}
+          title={
+            mode === "replay"
+              ? "Offline deterministic replay of ContinuousBatchesTest (no live Zama relayer encryption required)."
+              : liveFheSdkLoaded
+                ? "Browser @zama-fhe/sdk relayer instance active."
+                : "Browser @zama-fhe/sdk relayer instance not loaded; live encrypted order submission is fail-closed disabled."
+          }
+        >
+          <span className="mono">{sdkBadgeText}</span>
         </div>
 
         {wallet ? (

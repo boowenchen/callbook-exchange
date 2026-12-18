@@ -7,6 +7,7 @@ export const PROTOCOL_CONSTANTS = {
   TICK_BPS: 50, // 0.5% per tick (center / 200)
   BATCH_WINDOW_SEC: 60,
   DEFAULT_DEADLINE_SEC: 3600,
+  DEFAULT_MIN_ANCHOR_VOLUME: 10_000n, // 0.01 BNB (10,000 raw cWBNB lots)
   MIN_FUNDED_PER_SIDE: 3,
   MAX_ORDERS_PER_SIDE: 1024,
   MAX_Q: 1_073_741_824n, // 1 << 30
@@ -60,6 +61,8 @@ export const TWO_SIDED_MARKET_ABI = [
   { type: "function", name: "MAX_FULL_CLAIM_BATCH", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint256" }] },
   { type: "function", name: "MAX_RATIONED_CLAIM_BATCH", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint256" }] },
   { type: "function", name: "DEFAULT_DEADLINE", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint64" }] },
+  { type: "function", name: "DEFAULT_MIN_ANCHOR_VOLUME", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint64" }] },
+  { type: "function", name: "minAnchorVolume", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint64" }] },
   { type: "function", name: "quote", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "address" }] },
   { type: "function", name: "base", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "address" }] },
   { type: "function", name: "deadline", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint64" }] },

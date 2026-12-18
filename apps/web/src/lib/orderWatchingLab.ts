@@ -276,19 +276,9 @@ export function simulateThreeVenues(input: LabScenarioInput): LabComparisonResul
   const baseOrders: LabOrder[] = [...input.restingOrders, focusOrder];
 
   // --- Venue 3: Callbook Confidential Batch Auction ---
-  // Because resting orders are FHE-encrypted, a latecomer cannot read the order book
-  // to front-run or cherry-pick the focus order; if they enter, they only post a neutral center-anchored quote.
+  // RT-12: Neutral baseline — because resting orders are FHE-encrypted, a strategic latecomer
+  // has no directional signal to peek or crowd, so no artificial counter-side liquidity is injected.
   const fheOrders: LabOrder[] = [...baseOrders];
-  if (input.enableLatecomer && input.latecomerLots > 0) {
-    fheOrders.push({
-      id: "late-blind",
-      trader: "Latecomer (Blind)",
-      side: input.focusSide === "buy" ? "sell" : "buy",
-      lots: Math.round(input.latecomerLots * 0.5),
-      limitLevel: 16, // blind to focus order direction & limit, posts around center
-      isLatecomer: true,
-    });
-  }
   const fheClear = runCallbookClearing(fheOrders, grid);
   const fheFill = fheClear.fills.get("focus") ?? 0;
   const fhePrice = fheClear.ok ? fheClear.clearingPrice : input.centerPrice;

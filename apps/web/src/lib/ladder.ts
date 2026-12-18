@@ -49,6 +49,21 @@ export function buildLadderTicks(center: number, K: number = PROTOCOL_CONSTANTS.
 }
 
 /**
+ * Builds ladder ticks directly from on-chain `prices(batchId)` without recomputing or forcing K=32 (RT-08).
+ */
+export function buildTicksFromOnChainPrices(prices: readonly number[]): LadderTick[] {
+  if (prices.length === 0) return [];
+  const midIdx = Math.floor(prices.length / 2);
+  const refCenter = Math.max(1, prices[midIdx]);
+  return prices.map((price, level) => ({
+    level,
+    price,
+    offsetBps: Math.round(((price - refCenter) / refCenter) * 10_000),
+    isCenter: level === midIdx,
+  }));
+}
+
+/**
  * Exact keccak256(abi.encode(center, grid)) matching CallbookBook._open().
  */
 export function computeLadderId(center: number, grid: readonly number[]): `0x${string}` {
@@ -65,6 +80,18 @@ export function computeLadderId(center: number, grid: readonly number[]): `0x${s
 
 export function formatLots(lots: number): string {
   return lots.toLocaleString("en-US");
+}
+
+/**
+ * Formats 6-decimal raw cUSDC units (1 raw = 10^-6 USDC) with explicit unit & USD equivalent (RT-09).
+ */
+export function formatRawUsdc(rawUnits: number): string {
+  const usd = rawUnits / 1_000_000;
+  const usdStr =
+    usd >= 0.01 || usd === 0
+      ? `$${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : `$${usd.toFixed(6)}`;
+  return `${Math.round(rawUnits).toLocaleString("en-US")} raw cUSDC (${usdStr})`;
 }
 
 export function formatBnbFromLots(lots: number): string {

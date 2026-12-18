@@ -45,8 +45,12 @@ abstract contract Base is TestFhevm {
     }
 
     function _deployWithCenter(uint8 k, uint64 center) internal {
+        _deployWithConfig(k, center, 1);
+    }
+
+    function _deployWithConfig(uint8 k, uint64 center, uint64 minAnchor) internal {
         _tokens();
-        factory = new MarketFactory(address(cQ), k, DEADLINE);
+        factory = new MarketFactory(address(cQ), k, DEADLINE, minAnchor);
         eng = factory.create(address(cB), center);
     }
 
@@ -116,7 +120,12 @@ abstract contract Base is TestFhevm {
     }
 
     function _clear(uint64 id) internal {
-        _steps(id);
+        if (block.timestamp <= _close(id)) vm.warp(_close(id) + 1);
+        for (uint256 i; i < 6 && _state(id) != State.DECRYPTING && _state(id) != State.REFUNDING; i++) {
+            eng.clearStep(id);
+        }
+        if (_state(id) == State.REFUNDING) return;
+        assertEq(uint8(_state(id)), uint8(State.DECRYPTING));
         (Plaintexts memory p, bytes memory proof) = decryptPublicWithSignatures(eng.handles(id));
         eng.settle(id, p.abiEncoded(), proof);
     }

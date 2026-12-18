@@ -86,7 +86,9 @@ library Orders {
         r.requested = FHE.min(FHE.fromExternal(quantity, proof), MAX_Q);
         r.need = r.buy ? FHE.mul(r.requested, _price(s.prices, r.limit)) : r.requested;
         FHE.allowTransient(r.need, address(token));
-        r.escrow = token.confidentialTransferFrom(msg.sender, address(this), r.need);
+        euint64 transferred = token.confidentialTransferFrom(msg.sender, address(this), r.need);
+        // Re-derive escrow handle so the ERC-7984 token does not share persistent ACL with disclosed viewers (RT-10).
+        r.escrow = FHE.add(transferred, FHE.asEuint64(0));
         ebool funded = isFunded(r.requested, r.need, r.escrow);
         r.q = FHE.select(funded, r.requested, FHE.asEuint64(0));
         FHE.allowThis(r.limit);

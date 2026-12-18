@@ -22,6 +22,8 @@ abstract contract CallbookBook is ZamaMultiChainConfig, ReentrancyGuardTransient
     uint256 public constant MAX_FULL_CLAIM_BATCH = 6;
     uint256 public constant MAX_RATIONED_CLAIM_BATCH = 2;
     uint64 public constant DEFAULT_DEADLINE = 3600;
+    uint64 public constant DEFAULT_MIN_ANCHOR_VOLUME = 10_000; // 0.01 BNB (10,000 raw cWBNB lots)
+    uint16 public constant MIN_QUORUM_PER_SIDE = 3;
     uint256 public constant FEE = 1e14;
     uint256 internal constant CLEAR_SHARE = FEE * 6 / 10;
     uint256 internal constant CLAIM_SHARE = FEE * 3 / 10;
@@ -29,6 +31,7 @@ abstract contract CallbookBook is ZamaMultiChainConfig, ReentrancyGuardTransient
     IConf public quote;
     IConf public base;
     uint64 public deadline;
+    uint64 public minAnchorVolume;
     uint64 public current;
     uint64 public latestSettled;
     uint256 public nOrders;
@@ -50,20 +53,21 @@ abstract contract CallbookBook is ZamaMultiChainConfig, ReentrancyGuardTransient
     event Retried(uint256 indexed id);
     event Reward(address indexed keeper, uint256 amount);
 
-    function _initialize(address q, address b, uint64 timeout) internal {
+    function _initialize(address q, address b, uint64 timeout, uint64 minAnchor) internal {
         if (current != 0 || q == b || q.code.length == 0 || b.code.length == 0 || timeout == 0) revert InvalidConfig();
         // Clones do not execute constructors; install chain-selected Zama coprocessor config in clone storage.
         FHE.setCoprocessor(ZamaConfig.getCoprocessorConfig());
-        _checkSupply(q, uint256(MAX_VOLUME) * MAX_PRICE);
-        _checkSupply(b, MAX_VOLUME);
+        _checkSupply(q);
+        _checkSupply(b);
         quote = IConf(q);
         base = IConf(b);
         deadline = timeout;
+        minAnchorVolume = minAnchor;
     }
 
-    function _checkSupply(address token, uint256 maxBatch) private view {
+    function _checkSupply(address token) private view {
         uint256 cap = ICappedWrapper(token).maxTotalSupply();
-        if (cap > type(uint64).max || cap < 2 * maxBatch) revert InvalidConfig();
+        if (cap == 0 || cap > type(uint64).max) revert InvalidConfig();
     }
 
     function _open(uint64[] memory grid, uint64 window, uint64 center) internal {
@@ -160,6 +164,13 @@ abstract contract CallbookBook is ZamaMultiChainConfig, ReentrancyGuardTransient
         if (s.state == State.OPEN) {
             if (block.timestamp <= s.closeAt) revert WrongState();
             if (id == current) _roll();
+            // Zero-FHE fast-cancel when public order counts cannot satisfy >= 3 funded orders per side (RT-05).
+            if (s.bids.count < MIN_QUORUM_PER_SIDE || s.asks.count < MIN_QUORUM_PER_SIDE) {
+                s.state = State.REFUNDING;
+                _finishFees(s);
+                emit Advanced(id, s.state, s.phase, s.cursor);
+                return;
+            }
             s.state = State.CLEARING;
         }
         _live(s, State.CLEARING);
@@ -176,7 +187,10 @@ abstract contract CallbookBook is ZamaMultiChainConfig, ReentrancyGuardTransient
         Batch storage s = batches[id];
         _live(s, State.DECRYPTING);
         Clearing.verify(s, cleartexts, proof);
-        if (s.state == State.SETTLED && id > latestSettled) latestSettled = id;
+        // Require matched volume >= minAnchorVolume before moving the rolling ladder center (RT-03).
+        if (s.state == State.SETTLED && id > latestSettled && s.result.volume >= minAnchorVolume) {
+            latestSettled = id;
+        }
         _finishFees(s);
         emit Advanced(id, s.state, s.phase, s.cursor);
     }
